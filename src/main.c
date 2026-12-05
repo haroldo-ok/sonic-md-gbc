@@ -1027,12 +1027,19 @@ void hw_show_transition_card(const char *line1, const char *line2, uint8_t act_n
     if (line2) { for (i = 0; i < 19 && line2[i]; i++) l2[i] = line2[i]; l2[i] = '\0'; }
     g_oam_next = 0;
     hw_clear_remaining_oam();
+    hw_load_win_font();
+    (void)prev;
+    draw_transition_card_win_b127(l1, l2, act_num);
+}
 
+/* Window font (HUD / cards / menus) into VRAM bank 1 tiles 80..127; the STP card borrows those slots. */
+void hw_load_win_font(void) {
+    uint8_t prev = CURRENT_BANK;
     SWITCH_ROM(4);
     VBK_REG = 1;
     set_bkg_data(80, 48, hud_font_tiles);
+    VBK_REG = 0;
     SWITCH_ROM(prev);
-    draw_transition_card_win_b127(l1, l2, act_num);
 }
 
 void hw_load_fullscreen_screen(uint8_t scr_idx) {
@@ -1374,6 +1381,12 @@ static void enqueue_world_span(int16_t wx0, int16_t wy0, uint8_t is_col) {
 
 #define draw_world_col(wx, wy) enqueue_world_span((wx), (wy), 1U)
 #define draw_world_row(wx, wy) enqueue_world_span((wx), (wy), 0U)
+
+/* Re-stream one block row starting at block column `wx` (a BG-baked object changed its look; bank 0 is full,
+   so the caller works out which rows are on screen). */
+void hw_restream_row(int16_t wx, int16_t by) {
+    draw_world_row(wx, by);
+}
 
 void hw_refresh_full_viewport(void) {
     int16_t wx0 = (g_cam_x >> 4) - 1;
@@ -1976,7 +1989,10 @@ static int8_t find2_s1(uint8_t rotated, uint8_t lo) {
     if (!sample_col_height_g(rotated) || (d0 = s_cs_d0) == 0) return (int8_t)(0x0F - lo);
     d1 = (int8_t)(lo + d0);
     if (d0 > 0) return (int8_t)(0x0F - d1);
-    return (d1 >= 0) ? (int8_t)(0x0F - lo) : (int8_t)~d1;
+    /* `.negfloor`: `not.w d1` where d1 still holds the low nibble only (d0 got the sum), so the result is ~lo.
+       Returning ~(lo + d0) instead made a full block seen from behind read 16 px too far: Sonic fell off the
+       SLZ3 loop's drop-shaft wall (chunk $B4 low plane), lost his speed and got stuck at the loop exit. */
+    return (d1 >= 0) ? (int8_t)(0x0F - lo) : (int8_t)~lo;
 }
 
 static void cs_setup(uint8_t solid_bit, uint16_t d6, uint8_t *a4) {

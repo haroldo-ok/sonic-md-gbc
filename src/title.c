@@ -8,6 +8,7 @@
 #include "engine.h"
 #include "title_isr.h"
 #include "title_data.h"
+#include "stp_card.h"
 
 typedef struct {
     uint16_t pos[18];                       /* 8.8 scroll position of every tile row */
@@ -30,7 +31,6 @@ static __at(0xAE00) TitleState s_ts;
    the fade-in then starts from a dim step instead of pure black, so no frame is ever fully black. */
 #define TITLE_STP_FRAMES 50
 #define TITLE_FADE_FIRST 4
-static const uint16_t s_card_pal[4] = { RGB8(16, 32, 108), RGB8(228, 28, 24), RGB8(252, 216, 0), RGB8(252, 252, 252) };
 
 #define SON_NONE 0xFFU
 #define SON_TAG 0xFEU
@@ -70,6 +70,32 @@ static void pal_request(const uint16_t *src, uint8_t first, uint8_t n) {
     TQ_PAL_N = n;
 }
 
+/* "SONIC TEAM PRESENTS" as in the original (`GM_Title` + object 8A, `Map_Cred` frame $A): the credits font in
+   Sonic's blues and white on black (tools/stp_card.py). Its tiles borrow the window font slots 80.. in VRAM bank 1,
+   which every later card / HUD / menu reloads (`hw_load_win_font`). */
+static void stp_show(void) {
+    uint8_t r, c, row_t[STP_W], row_a[STP_W];
+    VBK_REG = 1;
+    set_bkg_data(80, STP_NT, stp_tiles);
+    VBK_REG = 0;
+    set_bkg_palette(7, 1, stp_pal);
+    /* text first, then black around it: clearing the whole window first showed one all-black frame */
+    for (c = 0; c < STP_W; c++) row_a[c] = 0x08 | 7;
+    for (r = 0; r < STP_H; r++) {
+        for (c = 0; c < STP_W; c++) row_t[c] = (uint8_t)(80 + stp_map[r * STP_W + c]);
+        VBK_REG = 1;
+        set_win_tiles(STP_X, STP_Y + r, STP_W, 1, row_a);
+        VBK_REG = 0;
+        set_win_tiles(STP_X, STP_Y + r, STP_W, 1, row_t);
+    }
+    hw_fill_win_rect(0, 0, 20, STP_Y, 80);
+    hw_fill_win_rect(0, STP_Y + STP_H, 20, 18 - (STP_Y + STP_H), 80);
+    if (STP_X) hw_fill_win_rect(0, STP_Y, STP_X, STP_H, 80);
+    if (STP_X + STP_W < 20) hw_fill_win_rect(STP_X + STP_W, STP_Y, 20 - (STP_X + STP_W), STP_H, 80);
+    WX_REG = 7;
+    WY_REG = 0;
+}
+
 void title_init(void) BANKED {
     uint8_t i, r;
 
@@ -77,8 +103,7 @@ void title_init(void) BANKED {
     SCX_REG = 0;
     g_oam_next = 0;
     hw_clear_remaining_oam();
-    set_bkg_palette(7, 1, s_card_pal);
-    hw_show_transition_card("SONIC TEAM", "PRESENTS", 0);
+    stp_show();
     set_bkg_palette(0, 7, &title_fade_pals[(uint16_t)TITLE_FADE_FIRST << 6]);
     SCY_REG = 0;
     g_oam_next = 0;

@@ -88,6 +88,76 @@ static const uint16_t s_ui_pal[8] = {
     RGB8(16, 32, 108), RGB8(64, 176, 252),RGB8(252, 216, 0),  RGB8(252, 252, 252)
 };
 
+/* Level select colours of the original (`Pal_LevelSel`, `LevSelTextLoad`): the `Art_Text` glyphs (colour 6) in
+   white ($EEE, line 4) on black, the selected line in yellow ($0EE, line 3). The window font tiles hold exactly
+   those glyph pixels in colour 3 plus a drop shadow in colour 1, so a black colour 1 drops the shadow. Colour 2 is
+   only used by the port's ':' (the MD font has none), so it takes the text colour too.
+   Palette 6 = selected line, 7 = the rest. */
+static const uint16_t s_ls_pal[8] = {
+    RGB8(0, 0, 0), RGB8(0, 0, 0), RGB8(255, 255, 0), RGB8(255, 255, 0),
+    RGB8(0, 0, 0), RGB8(0, 0, 0), RGB8(222, 255, 255), RGB8(222, 255, 255)
+};
+
+static void ls_row_pal(uint8_t row, uint8_t pal) {
+    uint8_t a[19];
+    memset(a, 0x08 | pal, sizeof a);
+    VBK_REG = 1;
+    set_win_tiles(1, row, 19, 1, a);
+    VBK_REG = 0;
+}
+
+/* Repaint the level select: the cursor line only, or every line when s_ls_dirty >= 2 / the list scrolled. */
+static void ls_draw(uint8_t prev_sel) {
+    if (s_ls_dirty) {
+        uint8_t old_top = s_ls_top;
+        uint8_t full = (s_ls_dirty >= 2);
+        s_ls_dirty = 0;
+        if (s_ls_sel < s_ls_top) s_ls_top = s_ls_sel;
+        if (s_ls_sel >= s_ls_top + 12) s_ls_top = s_ls_sel - 11;
+        if (s_ls_top != old_top || prev_sel == 20 || s_ls_sel == 20) full = 1;
+
+        if (!full) {
+            /* Single-frame update: recolour the old and the new selected line (white / yellow) */
+            ls_row_pal((uint8_t)(3 + (prev_sel - s_ls_top)), 7);
+            ls_row_pal((uint8_t)(3 + (s_ls_sel - s_ls_top)), 6);
+        } else {
+            uint8_t r;
+            char sline[21];
+            if (g_debug_unlocked) {
+                hw_print_win(1, 1, g_rev_mode ? "LEVEL SELECT DBG R0" : "LEVEL SELECT DBG ON");
+            } else if (g_rev_mode) {
+                hw_print_win(1, 1, "LEVEL SELECT REV00 ");
+            } else {
+                hw_print_win(1, 1, "SONIC LEVEL SELECT ");
+            }
+            for (r = 0; r < 12; r++) {
+                uint8_t idx = s_ls_top + r;
+                hw_print_win(1, 3 + r, " ");
+                if (idx == 19) {
+                    char ss_buf[16];
+                    memcpy(ss_buf, "SPECIAL STG 1", 13);
+                    ss_buf[12] = (char)('1' + (g_cur_ss % 6));
+                    ss_buf[13] = '\0';
+                    hw_print_win(3, 3 + r, ss_buf);
+                } else {
+                    hw_print_win(3, 3 + r, s_ls_names[idx]);
+                }
+            }
+            if (s_ls_sel == 20) {
+                memcpy(sline, "SOUND 81  A:PLAY   ", 20);
+                sline[19] = '\0';
+                sline[6] = "0123456789ABCDEF"[(s_ls_sound >> 4) & 0xF];
+                sline[7] = "0123456789ABCDEF"[s_ls_sound & 0xF];
+                hw_print_win(1, 16, sline);
+            } else {
+                hw_print_win(1, 16, "UD:LVL LR:ZN A:PLAY");
+            }
+            ls_row_pal((uint8_t)(3 + (s_ls_sel - s_ls_top)), 6);
+            if (s_ls_sel == 20) ls_row_pal(16, 6);   /* sound test number in yellow while selected */
+        }
+    }
+}
+
 static void write_u32_win(uint8_t x_right, uint8_t y, uint32_t val, uint8_t width) {
     char buf[12];
     uint8_t i;
@@ -231,11 +301,10 @@ void screens_init_mode(uint8_t mode) BANKED {
         s_ls_sel = g_cur_act < 19 ? g_cur_act : 0;
         s_ls_top = 0;
         s_ls_dirty = 2; /* Single clean initial paint */
-        set_bkg_palette(7, 1, s_ui_pal);
-        hw_fill_win_rect(0, 0, 20, 18, 80);
-        hw_fill_win_rect(0, 0, 20, 1, 126);
-        hw_fill_win_rect(1, 2, 18, 1, 82);
-        hw_fill_win_rect(0, 17, 20, 1, 126);
+        hw_load_win_font();                       /* the STP card borrowed the font slots */
+        set_bkg_palette(6, 2, s_ls_pal);
+        hw_fill_win_rect(0, 0, 20, 18, 80);       /* plain black screen, as the original */
+        ls_draw(s_ls_sel);                        /* at once: no all-black frame before the first repaint */
         WX_REG = 7;
         WY_REG = 0;
         hw_play_bgm(BGM_TITLE);
@@ -484,52 +553,7 @@ void screens_update_mode(uint8_t mode) BANKED {
             }
         }
 
-        if (s_ls_dirty) {
-            uint8_t old_top = s_ls_top;
-            uint8_t full = (s_ls_dirty >= 2);
-            s_ls_dirty = 0;
-            if (s_ls_sel < s_ls_top) s_ls_top = s_ls_sel;
-            if (s_ls_sel >= s_ls_top + 12) s_ls_top = s_ls_sel - 11;
-            if (s_ls_top != old_top || prev_sel == 20 || s_ls_sel == 20) full = 1;
-
-            if (!full) {
-                /* Ultra-fast 0.04ms single-frame cursor update so rapid D-pad taps NEVER drop! */
-                hw_print_win(1, (uint8_t)(3 + (prev_sel - s_ls_top)), " ");
-                hw_print_win(1, (uint8_t)(3 + (s_ls_sel - s_ls_top)), ">");
-            } else {
-                uint8_t r;
-                char sline[21];
-                if (g_debug_unlocked) {
-                    hw_print_win(1, 1, g_rev_mode ? "LEVEL SELECT DBG R0" : "LEVEL SELECT DBG ON");
-                } else if (g_rev_mode) {
-                    hw_print_win(1, 1, "LEVEL SELECT REV00 ");
-                } else {
-                    hw_print_win(1, 1, "SONIC LEVEL SELECT ");
-                }
-                for (r = 0; r < 12; r++) {
-                    uint8_t idx = s_ls_top + r;
-                    hw_print_win(1, 3 + r, (idx == s_ls_sel) ? ">" : " ");
-                    if (idx == 19) {
-                        char ss_buf[16];
-                        memcpy(ss_buf, "SPECIAL STG 1", 13);
-                        ss_buf[12] = (char)('1' + (g_cur_ss % 6));
-                        ss_buf[13] = '\0';
-                        hw_print_win(3, 3 + r, ss_buf);
-                    } else {
-                        hw_print_win(3, 3 + r, s_ls_names[idx]);
-                    }
-                }
-                if (s_ls_sel == 20) {
-                    memcpy(sline, "SOUND 81  A:PLAY   ", 20);
-                    sline[19] = '\0';
-                    sline[6] = "0123456789ABCDEF"[(s_ls_sound >> 4) & 0xF];
-                    sline[7] = "0123456789ABCDEF"[s_ls_sound & 0xF];
-                    hw_print_win(1, 16, sline);
-                } else {
-                    hw_print_win(1, 16, "UD:LVL LR:ZN A:PLAY");
-                }
-            }
-        }
+        ls_draw(prev_sel);
         return;
     }
 

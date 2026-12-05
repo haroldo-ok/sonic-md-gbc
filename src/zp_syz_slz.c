@@ -436,8 +436,22 @@ static void slz_seesaw(ActiveObj *o) {
     bdy = air ? o->vx : (int8_t)o->timer;
     sx = ZP_SX(o);
     sy = ZP_SY(o);
-    if (tilt == 1) pr_cells(sx, sy, zp_slz_see1, ZP_SLZ_SEE1_N, 0);
-    else pr_cells(sx, sy, zp_slz_see0, ZP_SLZ_SEE0_N, (uint8_t)(tilt == 2));
+    /* The SLZ3 arena see-saws (x 8252 / 8352 / 8452, see generated/see_bake.h) are baked into the BG, one cell
+       set per tilt: as sprites the three of them (36 cells, 12 on a scanline) pushed the boss and its bombs out
+       of the 40-sprite / 10-per-line budget. A tilt change re-streams their four block rows (42..45). */
+    {
+        uint16_t k = (uint16_t)(o->x - 8252);
+        if (g_see_on && (k == 0 || k == 100 || k == 200)) {
+            uint8_t i = (uint8_t)(k / 100U);
+            if (g_see_tilt[i] != tilt) {
+                int16_t ty = g_cam_y >> 4, by;
+                g_see_tilt[i] = tilt;
+                for (by = 42; by < 46; by++)
+                    if (by >= ty - 1 && by <= ty + 17) hw_restream_row((g_cam_x >> 4) - 1, by);
+            }
+        } else if (tilt == 1) pr_cells(sx, sy, zp_slz_see1, ZP_SLZ_SEE1_N, 0);
+        else pr_cells(sx, sy, zp_slz_see0, ZP_SLZ_SEE0_N, (uint8_t)(tilt == 2));
+    }
     if (!(o->state & 0x80U)) return;
     if (!g_sonic.dead && ((g_sonic.x - (o->x + bdx)) < 20 && (g_sonic.x - (o->x + bdx)) > -20) &&
         ((g_sonic.y - (o->y + bdy)) < 24 && (g_sonic.y - (o->y + bdy)) > -24)) sonic_hurt_or_kill(0);

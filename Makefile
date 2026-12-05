@@ -44,6 +44,8 @@ $(OBJ_DIR)/gen_title_%.o: generated/title_%.c generated/title_data.h
 rom: $(ALL_OBJS)
 	@mkdir -p $(ROM_DIR)
 	$(LCC) $(LDFLAGS) -o $(ROM_OUT) $(ALL_OBJS)
+	@# bank 0 overflow is not a link error: _GSINIT / _GSFINAL just spill past 0x4000 and the ROM crashes at boot
+	@python3 -c "import re,sys; e=max(int(a,16)+int(l,16) for a,l in re.findall(r'^_(?:CODE|HOME|INITIALIZER|GSINIT|GSFINAL) +([0-9A-F]+) +([0-9A-F]+)', open('sonic.map').read(), re.M)); sys.exit('ERROR: bank 0 overflows by %d bytes (ends at 0x%X)' % (e-0x4000, e)) if e > 0x4000 else print('bank 0: %d bytes free' % (0x4000-e))"
 	@cp -f sonic.gbc $(ROM_DIR)/sonic.gbc 2>/dev/null || true
 	@cp -f sonic.map $(ROM_DIR)/sonic.map 2>/dev/null || true
 	@cp -f sonic.noi $(ROM_DIR)/sonic.noi 2>/dev/null || true

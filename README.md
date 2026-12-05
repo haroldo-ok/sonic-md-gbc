@@ -8,6 +8,39 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 0000000000. Star Light Loops, Boss Flicker, STP and Level Select Screens (2026-12-05)
+
+- **Collision: full blocks seen from behind.** In `FindFloor2` / `FindWall2` (`.negfloor`), the original returns
+  `not` of the sensor's position inside the block. The port returned `not (position + height)` instead, so a full
+  block reached from its far side read 16 px further away than it is.
+  - The visible symptom was the Star Light Zone 3 loop (chunk `$B4`). Its low plane drops down a vertical shaft,
+    and there Sonic "lost" the wall and fell straight down.
+  - He landed on the floor with almost no speed and got stuck against the loop's exit platform.
+  - He now rides the wall down the shaft and out of the loop at full speed (`src/main.c` `find2_s1`).
+- **Star Light Zone 3 boss: no more flicker.** The three arena see-saws are now drawn as part of the background
+  instead of as sprites.
+  - As sprites they took 36 of the 40 hardware sprites and put 12 on the same scanlines, against a hardware limit
+    of 10. The 15-sprite ship, Sonic and the spike balls were then dropped on most frames, and the third see-saw lost
+    whole rows.
+  - New tool `tools/bake_seesaw.py` (run after `bake_decor.py`) composites each see-saw in each of its 3 tilts over
+    the terrain. That takes 122 of the 124 spare background tiles. The 2 cells that two see-saws share are baked for
+    every tilt combination.
+  - `decor_apply_b` overlays the current tilt while rows and columns stream in. When a see-saw tilts, it re-streams
+    its 4 block rows.
+  - The fight now peaks at 33 sprites with at most 10 per scanline, and the ship and the bombs are always visible.
+- **Bank 0 overflow check.** The build now fails if bank 0 overflows. The linker doesn't report it: the init code
+  just spills into bank 1 and the ROM crashes at boot. The build also prints the free bytes.
+- **"SONIC TEAM PRESENTS"** now uses the original card: `Map_Cred` frame `$A` in the credits font, in Sonic's blues
+  and white on black (`tools/stp_card.py`).
+  - It is shown at the original resolution. Halved, the 16×16 outlined letters were unreadable, and at 1:1 the
+    148 px text still fits.
+  - "PRESENTS" moves 4 px left so its letters sit on whole tiles.
+- **Level select** now uses the original colours (`Pal_LevelSel`): the `Art_Text` font in white on a plain black
+  screen, with the selected line in yellow.
+  - The port's added drop shadow, red/gold frame, checkered border and `>` cursor are gone.
+  - The level select now loads the window font itself (`hw_load_win_font`), because the STP card borrows those tile
+    slots.
+
 ### 000000000. Marble Zone Boss, Star Light See-saws, Bombs (2026-12-03)
 
 - **Bomb badnik (Star Light / Scrap Brain):** it now explodes once. The fuse lasts 143 frames, then it bursts into 4 shrapnel pieces (`Bom_ShrSpeed`) and is marked as taken. Before, it just switched itself off, so it respawned at once and exploded forever.

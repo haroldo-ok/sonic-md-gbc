@@ -411,7 +411,12 @@ void prison_object(ActiveObj *o) BANKED;   /* src/prison.c (bank 9) */
 void eggman_draw(int16_t sx, int16_t sy, uint8_t flip) BANKED;   /* src/eggman.c (bank 4) */
 uint8_t eggman_spawn(ActiveObj *o) BANKED;
 uint8_t eggman_move(ActiveObj *o) BANKED;
-void boss_take_hit(ActiveObj *o) BANKED;        /* bosses_and_gimmicks.c */
+void boss_take_hit(ActiveObj *o) BANKED;
+/* SLZ3 arena see-saws drawn in the BG (src/decor_apply.c, tools/bake_seesaw.py) */
+extern uint8_t g_see_on;
+extern uint8_t g_see_tilt[3];
+void hw_restream_row(int16_t wx, int16_t by);
+void hw_load_win_font(void);        /* bosses_and_gimmicks.c */
 void physics_land_on_object(void) BANKED;
 
 /* Bank 2: Level Objects & All 16 Sonic 1 Badnik AIs (`src/objects.c`) */
