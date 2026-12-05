@@ -163,6 +163,8 @@ void *safe_set_bytes(void *dst, uint8_t val, uint16_t n);
 #define PROJ_SPLASH      6
 #define PROJ_ANIMAL_HOP  7
 #define PROJ_ARC         8   /* energy ball under `ObjectFall` gravity ($38): Crabmeat */
+#define PROJ_SHRAPNEL    9   /* Bomb shrapnel: $18 gravity (`Bom_Shrapnel`) */
+#define PROJ_BOSSFIRE   10   /* MZ boss fire bomb: falls, lands, splits into two floor flames (`BossFire`) */
 
 typedef struct {
     int32_t x_sub;       /* 24.8 world X (bytes 0..3) */
@@ -406,6 +408,10 @@ void ghz_object(ActiveObj *o, int16_t sx, int16_t sy) BANKED;
 uint8_t zp_object(ActiveObj *o) BANKED;
 void spikes_object(ActiveObj *o) BANKED;   /* src/spikes.c (bank 9) */
 void prison_object(ActiveObj *o) BANKED;   /* src/prison.c (bank 9) */
+void eggman_draw(int16_t sx, int16_t sy, uint8_t flip) BANKED;   /* src/eggman.c (bank 4) */
+uint8_t eggman_spawn(ActiveObj *o) BANKED;
+uint8_t eggman_move(ActiveObj *o) BANKED;
+void boss_take_hit(ActiveObj *o) BANKED;        /* bosses_and_gimmicks.c */
 void physics_land_on_object(void) BANKED;
 
 /* Bank 2: Level Objects & All 16 Sonic 1 Badnik AIs (`src/objects.c`) */

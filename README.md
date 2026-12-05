@@ -8,6 +8,40 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 000000000. Marble Zone Boss, Star Light See-saws, Bombs (2026-12-03)
+
+- **Bomb badnik (Star Light / Scrap Brain):** it now explodes once. The fuse lasts 143 frames, then it bursts into 4 shrapnel pieces (`Bom_ShrSpeed`) and is marked as taken. Before, it just switched itself off, so it respawned at once and exploded forever.
+- **Marble Zone boss (`BossMarble`):**
+  - It enters with the original sine bob.
+  - It swoops across the lava at ±2 px/frame with a decelerating dip.
+  - It rises to hover height at each end of the arena, turns round, and drops one fireball. The fireball splits into two flames that run along the floor (`Obj74`) and die when they run off the edge.
+  - Lava balls leap out of the pit at random intervals.
+  - The old "fireball every 64 frames" was removed.
+  - The fire bomb has its own projectile kind (`PROJ_BOSSFIRE`). Sideways fireballs, such as the Labyrinth gargoyles', still fly through the air instead of burning out with no floor under them.
+- **Star Light Zone 3 boss (`BossStarLight`):**
+  - The arena see-saws start empty.
+  - The ship patrols without stopping. When the far end of an empty see-saw is under it, it hovers and drops a spike bomb onto it.
+  - The bomb blinks and explodes after about 4 s.
+  - Jump on the other end to fling the bomb up. If it hits the ship, the boss takes damage. Its spin hits and bomb hits go through one shared `boss_take_hit`.
+  - While a ball is in flight, its height is now kept in 16 bits. A launch rises more than 127 px, and before this the 8-bit value wrapped, so the ball never reached the ship.
+  - The old falling-bomb attack was removed.
+
+### 00000000. Act 3 Bosses: Size, Height and Speed (2026-12-03)
+
+Players reported that the bosses looked tiny, spawned close to the ground and moved far too fast.
+
+- **Art at true half scale** (`tools/boss_art.py`). The old art squeezed Dr. Eggman's ship into a 32x16 block, about a third of the original's size. The ship + face composite (`Map_Eggman` `.ship` + `.facenormal1`, 56x56 on the Mega Drive) is now 28x28 in the 16 `ZSPR_BOSS` slots of every visual set that carries Eggman (all but SBZ / FZ). Each piece is rendered with its own palette line and each cell coloured by hue (crimson where Eggman's suit is, steel elsewhere). The hit flash blinks the sprite instead of using a second copy of the art. `eggman_draw()` (`src/eggman.c`, bank 4) draws it for the bosses, the escape, the ending and Try Again.
+- **Spawn and patrol from the arena constants** (`boss_*_x/y`, `src/eggman.c`). The boss used to spawn 52 px above wherever Sonic stood and fly an invented figure-8 that crossed +-64 px every 128 frames, up to 3 px/frame. Now:
+  - GHZ comes down from above the screen to `$338`.
+  - MZ, SYZ and SLZ enter from the right at `$22C`, `$4DA` and `$228`.
+  - They patrol at the original speeds (1 px/frame; SLZ 2) with a one-second pause at each end and the `CalcSine >> 6` bob.
+  - LZ keeps its own weave at half the old rate.
+- **GHZ wrecking ball:** the chain anchor is 32 px under the ship, with links every 16 px and the ball `$60` further (`GBall_PosData`), swinging +-90 degrees. It hung 42 px under the ship, high above Sonic, instead of sweeping the arena floor.
+- **SYZ:**
+  - The ten floor blocks sit at their fixed arena positions (`boss_syz_x+$10 + $20*n`, top `$572`); they used to follow the boss's spawn point.
+  - The boss dives from its hover height down to them and tracks Sonic at 1 px/frame (was 2).
+- **Tests:** the e2e boss panel still finds Eggman's tiles. A boss placed away from its arena, as the test does, hovers where it is instead of being clamped into the arena.
+
 ### 0000000. Player Reports, Round 2 (2026-11-24)
 
 - **Extra life at 100 and 200 rings** (`CollectRing` / `Pow_ChkRings`), with the 1-up music instead of the ring sound. This applies to stage rings, scattered rings, ring and S monitors, and special stage rings. `g_next_ring_life` (previously unused) holds the `v_lifecount` flags and is cleared on ring loss. Rings cap at 999. In the special stage, 50 rings give one continue with the continue sound (`$BF`, was the continue-screen music).

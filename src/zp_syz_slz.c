@@ -307,7 +307,8 @@ static void slz_fan(ActiveObj *o) {
 
 /* 0x5E Seesaw (`5E SLZ Seesaw.asm`) with its spike ball. state bits 0-1 = tilt (0 right side down, 1 flat, 2 left side down),
    bits 2-3 = ball side (0 right, 2 left), bit 4 = ball in the air, bits 5-6 = launch speed index.
-   vx = Sonic's landing speed, vy = ball Y speed, timer = ball dy (px, relative), hp = ball y sub-pixel, base_y = ball dx (8.8). */
+   vx = Sonic's landing speed (in flight: ball dy, 16-bit), vy = ball Y speed, timer = resting ball dy (px, relative),
+   hp = ball y sub-pixel, base_y = ball dx (8.8). bit 7 = the seesaw has a ball (SLZ3 arena seesaws start without). */
 static int16_t slz_see_top(ActiveObj *o, uint8_t tilt) {
     int16_t d0 = g_sonic.x - o->x + 48;
     uint8_t idx, h;
@@ -326,12 +327,13 @@ static int16_t slz_see_top(ActiveObj *o, uint8_t tilt) {
 
 static void slz_seesaw(ActiveObj *o) {
     static const int8_t k_yoff[5] = { -8, -28, -47, -28, -8 };
-    static const int16_t k_vxs[3] = { 0x114, 0xCC, 0xA0 };
+    static const int16_t k_vxs[4] = { 0x114, 0xCC, 0xA0, 0 };   /* [3]: a ball dropped by the SLZ3 boss */
     uint8_t tilt, bside, air, was;
     int16_t sx, sy, bdx, bdy, dx;
 
-    if (o->state == 0) {
-        o->state = 1;                                         /* flat, ball on the right */
+    if (o->state == 0 && o->base_y == o->y) {                /* first frame (spawn sets base_y = y) */
+        /* flat, ball on the right; the SLZ3 arena seesaws (subtype $FF) start empty and get balls from the boss */
+        o->state = (uint8_t)(o->subtype ? 1U : 0x81U);
         o->vx = 0;
         o->vy = 0;
         o->timer = 0;
@@ -351,13 +353,19 @@ static void slz_seesaw(ActiveObj *o) {
             dx = o->x - g_sonic.x;
             tilt = (uint8_t)(dx >= 0 ? (dx < 8 ? 1 : 2) : (-dx < 8 ? 1 : 0));
         }
-    } else if (g_sonic.ysp >= 0) {
-        o->vx = g_sonic.ysp;
+    } else if (g_sonic.ysp >= 0 && !air) {
+        o->vx = g_sonic.ysp;                                  /* `see_landspeed` (vx holds the ball dy in flight) */
     }
     if (!was && pr_try_land(o, 48, slz_see_top(o, tilt), o->x)) was = 1;
     if (was && g_stand_obj == o) pr_set_y(slz_see_top(o, tilt) - pr_h());
 
-    if (!air) {
+    if (!(o->state & 0x80U)) {
+        air = 0;                                              /* no ball on this seesaw */
+    } else if (!air) {
+        if (o->subtype) {
+            /* `BossSpikeball_CheckFlicker`: a boss ball sitting on a seesaw explodes after 240 frames */
+            if (--o->subtype == 0) goto ball_explode;
+        }
         if (bside != tilt) {
             uint8_t dd = (uint8_t)(bside > tilt ? bside - tilt : tilt - bside);
             int16_t vy = -0x818;
@@ -369,6 +377,7 @@ static void slz_seesaw(ActiveObj *o) {
             }
             o->vy = vy;
             o->hp = 0;
+            o->vx = (int8_t)o->timer;          /* in flight the ball dy lives in vx: a launch rises > 127 px */
             air = 1;
             o->state = (uint8_t)((o->state & 0x8FU) | 0x10U | (uint8_t)(vi << 5));
         } else {
@@ -382,15 +391,29 @@ static void slz_seesaw(ActiveObj *o) {
         int16_t vxs = (bside == 0) ? -k_vxs[vi] : k_vxs[vi];
         o->base_y += vxs;
         sacc = (uint16_t)o->hp + (uint8_t)o->vy;
-        o->timer = (uint8_t)((int8_t)o->timer + (int8_t)((o->vy >> 8) + (int16_t)(sacc >> 8)));
+        o->vx += (int16_t)((o->vy >> 8) + (int16_t)(sacc >> 8));
         o->hp = (uint8_t)sacc;
         o->vy += 0x38;
+        if (o->subtype && vi != 3 && g_boss_active) {
+            /* `BossSpikeball_CheckCollision`: a launched ball that meets the ship hits it, then bursts */
+            uint8_t i;
+            int16_t bx = o->x + (o->base_y >> 8), by = o->y + o->vx;
+            for (i = 0; i < MAX_ACTIVE_OBJS; i++) {
+                ActiveObj *b = &g_objs[i];
+                if (b->active && b->id == 0x3D && b->x - bx < 32 && bx - b->x < 32 && b->y - by < 28 && by - b->y < 28) {
+                    boss_take_hit(b);
+                    goto ball_explode;
+                }
+            }
+        }
         if (o->vy >= 0) {
             int16_t bx = o->base_y >> 8;
             uint8_t side = (uint8_t)(bx < 0 ? 2 : 0);
             int16_t ty = k_yoff[tilt + (side ? 2 : 0)];
-            if ((int8_t)o->timer >= ty) {
-                uint8_t nt = (uint8_t)(vxs < 0 ? 2 : 0);          /* flying left lands on the left side */
+            if (o->vx >= ty) {
+                /* flying left lands on the left side; a dropped ball lands on the end it is above */
+                uint8_t nt = (uint8_t)((vi == 3) ? side : (vxs < 0 ? 2 : 0));
+                if (o->subtype) o->subtype = 240;               /* boss ball: fuse restarts on each landing */
                 if (nt != tilt && g_stand_obj == o) {
                     g_sonic.ysp = -o->vy;
                     g_sonic.on_ground = 0;
@@ -399,23 +422,42 @@ static void slz_seesaw(ActiveObj *o) {
                     hw_play_sfx(SFX_SPRING);
                 }
                 o->vy = 0;
+                o->timer = (uint8_t)(int8_t)ty;
+                o->vx = 0;
                 tilt = nt;
                 bside = nt;
                 air = 0;
             }
         }
     }
-    o->state = (uint8_t)((o->state & 0x70U) | tilt | (uint8_t)(bside << 2));
+    o->state = (uint8_t)((o->state & 0xF0U) | tilt | (uint8_t)(bside << 2));
     if (!air) o->state &= (uint8_t)~0x10U;
     bdx = (int16_t)(o->base_y >> 8);
-    bdy = (int8_t)o->timer;
+    bdy = air ? o->vx : (int8_t)o->timer;
     sx = ZP_SX(o);
     sy = ZP_SY(o);
-    if (!g_sonic.dead && ((g_sonic.x - (o->x + bdx)) < 20 && (g_sonic.x - (o->x + bdx)) > -20) &&
-        ((g_sonic.y - (o->y + bdy)) < 24 && (g_sonic.y - (o->y + bdy)) > -24)) sonic_hurt_or_kill(0);
     if (tilt == 1) pr_cells(sx, sy, zp_slz_see1, ZP_SLZ_SEE1_N, 0);
     else pr_cells(sx, sy, zp_slz_see0, ZP_SLZ_SEE0_N, (uint8_t)(tilt == 2));
+    if (!(o->state & 0x80U)) return;
+    if (!g_sonic.dead && ((g_sonic.x - (o->x + bdx)) < 20 && (g_sonic.x - (o->x + bdx)) > -20) &&
+        ((g_sonic.y - (o->y + bdy)) < 24 && (g_sonic.y - (o->y + bdy)) > -24)) sonic_hurt_or_kill(0);
+    /* a boss ball flickers faster as its fuse runs down (5 then 2 frames per blink below 120 / 60) */
+    if (o->subtype && !air && ((o->subtype < 60) ? (g_frame_counter & 2) : (o->subtype < 120) ? (g_frame_counter & 4) : 0)) return;
     pr_cells(sx + (bdx >> 1), sy + (bdy >> 1), zp_slz_ball, ZP_SLZ_BALL_N, 0);
+    return;
+
+ball_explode:
+    /* `BossSpikeball_Explode`: four fragments, the seesaw is empty again */
+    {
+        int16_t ex = o->x + (o->base_y >> 8), ey = o->y + ((o->state & 0x10U) ? o->vx : (int8_t)o->timer);
+        spawn_enemy_projectile(ex, ey, -0x200, -0x300, PROJ_SHRAPNEL);
+        spawn_enemy_projectile(ex, ey, -0x100, -0x200, PROJ_SHRAPNEL);
+        spawn_enemy_projectile(ex, ey,  0x200, -0x300, PROJ_SHRAPNEL);
+        spawn_enemy_projectile(ex, ey,  0x100, -0x200, PROJ_SHRAPNEL);
+        hw_play_sfx(SFX_BOMB);
+        o->state &= 0x03U;
+        o->subtype = 0xFF;
+    }
 }
 
 /* 0x56 SLZ rotating stair blocks (types 8..B): a 32 px block moving round a square (oscillators +$2A..+$36). */

@@ -735,19 +735,30 @@ static void update_single_badnik(ActiveObj *o, uint8_t id, uint8_t sonic_spinnin
             spawn_enemy_projectile(o->x, o->y + 6, (o->subtype & 0x10) ? 0x140 : -0x140, -0x100, PROJ_BOMB);
         }
     } else if (id == 0x5F) {
-        /* Bomb: Proximity Fuse Detonates into 4 Diagonal Shrapnel Bolts! */
-        int16_t dx = g_sonic.x - o->x;
-        if (o->state == 0 && dx > -64 && dx < 64) {
-            o->state = 1;
-            o->timer = 45;
-        } else if (o->state == 1) {
+        /* `5F Badnik - Walking Bomb.asm`: when Sonic comes within 96 px (both axes) the fuse burns for 144 frames,
+           then the Bomb becomes an explosion and throws four shrapnel pieces (`Bom_ShrSpeed`, $18 gravity). It is
+           marked used, like a destroyed badnik: it used to just deactivate, so the spawner put it straight back
+           next to Sonic and it exploded over and over. */
+        int16_t dx = g_sonic.x - o->x, dy = g_sonic.y - o->y;
+        if (dx < 0) dx = -dx;
+        if (dy < 0) dy = -dy;
+        anim_off = 0;
+        if (o->state == 0) {
+            if (dx < 96 && dy < 96 && !g_debug_active) {
+                o->state = 1;
+                o->timer = 143;
+            }
+        } else {
+            anim_off = (o->timer & 4) ? 4 : 0;   /* fuse lit: blink between the two frames */
             if (--o->timer == 0) {
-                spawn_enemy_projectile(o->x, o->y, -0x1E0, -0x280, PROJ_ENERGY);
-                spawn_enemy_projectile(o->x, o->y,  0x1E0, -0x280, PROJ_ENERGY);
-                spawn_enemy_projectile(o->x, o->y, -0x140, -0x380, PROJ_ENERGY);
-                spawn_enemy_projectile(o->x, o->y,  0x140, -0x380, PROJ_ENERGY);
-                hw_play_sfx(SFX_BREAK);
-                o->active = 0;
+                spawn_enemy_projectile(o->x, o->y, -0x200, -0x300, PROJ_SHRAPNEL);
+                spawn_enemy_projectile(o->x, o->y, -0x100, -0x200, PROJ_SHRAPNEL);
+                spawn_enemy_projectile(o->x, o->y,  0x200, -0x300, PROJ_SHRAPNEL);
+                spawn_enemy_projectile(o->x, o->y,  0x100, -0x200, PROJ_SHRAPNEL);
+                hw_play_sfx(SFX_BOMB);
+                g_obj_taken[o->spawn_slot >> 3] |= (uint8_t)(1 << (o->spawn_slot & 7));
+                o->state = 99;               /* the shared explosion animation, then gone */
+                o->timer = 24;
                 return;
             }
         }

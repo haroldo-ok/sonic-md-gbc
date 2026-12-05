@@ -77,8 +77,11 @@ void boss_and_gimmick_reset(void) BANKED {
 
 static void update_syz3_destructible_blocks(ActiveObj *o) {
     uint8_t b;
-    int16_t base_bx = o->base_x - 126;
-    int16_t blk_y = o->base_y + 52;
+    /* `BossBlock`: ten blocks at boss_syz_x+$10 + $20*n, y $582 (block top $572), fixed in the arena. They used to be
+       placed relative to wherever the boss spawned (52 px under a Sonic-relative spawn point). blk_y is the top
+       surface + 3, which is what the landing code below expects. */
+    int16_t base_bx = 0x2C10;
+    int16_t blk_y = 0x572 + 3;
 
     /* At bottom of Eggman's spike dive (`frame & 127 == 107`), shatter the nearest intact floor block! */
     if ((g_frame_counter & 127) == 107 && g_syz_blocks_alive != 0) {
@@ -86,7 +89,7 @@ static void update_syz3_destructible_blocks(ActiveObj *o) {
         uint8_t best_b = 0xFF;
         for (b = 0; b < 10; b++) {
             if (g_syz_blocks_alive & ((uint16_t)1U << b)) {
-                int16_t bx = base_bx + (int16_t)b * 28;
+                int16_t bx = base_bx + (int16_t)b * 32;
                 int16_t dx = o->x - bx;
                 if (dx < 0) dx = -dx;
                 if (dx < best_dx) {
@@ -96,7 +99,7 @@ static void update_syz3_destructible_blocks(ActiveObj *o) {
             }
         }
         if (best_b < 10 && best_dx < 40) {
-            int16_t sbx = base_bx + (int16_t)best_b * 28;
+            int16_t sbx = base_bx + (int16_t)best_b * 32;
             g_syz_blocks_alive &= (uint16_t)~((uint16_t)1U << best_b);
             spawn_enemy_projectile(sbx, blk_y, -0x1A0, -0x340, PROJ_DEBRIS);
             spawn_enemy_projectile(sbx, blk_y,  0x1A0, -0x340, PROJ_DEBRIS);
@@ -107,7 +110,7 @@ static void update_syz3_destructible_blocks(ActiveObj *o) {
     /* Render & Solidify Intact `SYZ3` Arena Floor Blocks (`0x76`) */
     for (b = 0; b < 10; b++) {
         if (g_syz_blocks_alive & ((uint16_t)1U << b)) {
-            int16_t bx = base_bx + (int16_t)b * 28;
+            int16_t bx = base_bx + (int16_t)b * 32;
             int16_t bsx = (bx - g_cam_x) >> 1;
             int16_t bsy = (blk_y - g_cam_y) >> 1;
             if (bsx >= -8 && bsx <= 168) {
@@ -196,16 +199,24 @@ void projectiles_and_popups_update(void) BANKED {
             }
         } else if (p->kind == PROJ_ARC) {
             p->vy += 0x38;
-        } else if (p->kind == PROJ_FIREBALL) {
+        } else if (p->kind == PROJ_SHRAPNEL) {
+            p->vy += 0x18;
+        } else if (p->kind == PROJ_BOSSFIRE) {
             uint8_t ang = 0;
             int16_t d = hw_floor_distance(p->x, p->y + 6, &ang);
             if (d <= 0 && p->vy > 0) {
-                /* MZ Boss lava drop spreads horizontally along marble platform! */
+                /* `BossFire_MakeFlame`: the fire bomb lands and splits into two flames running both ways */
                 p->y += d;
                 p->vy = 0;
-                if (p->vx == 0) p->vx = (p->x < g_sonic.x) ? 0x180 : -0x180;
+                if (p->vx == 0) {
+                    p->vx = 0x100;
+                    spawn_enemy_projectile(p->x, p->y, -0x100, 0, PROJ_BOSSFIRE);
+                }
             } else if (p->vy != 0) {
-                p->vy += 20;
+                p->vy += 0x18;
+            } else if (d > 12) {
+                p->active = 0;                     /* ran off the floor's edge into the lava */
+                continue;
             }
         }
 
@@ -233,7 +244,7 @@ void projectiles_and_popups_update(void) BANKED {
             hw_put_sprite16(sx, sy - 4, SPR_TILE_BUBBLE_BIG, 4);
         } else if (p->kind == PROJ_PLASMA) {
             hw_put_sprite8(sx - 4, sy - 4, SPR_TILE_SHOT_PLASMA + ((g_frame_counter >> 1) & 1), 4);
-        } else if (p->kind == PROJ_FIREBALL) {
+        } else if (p->kind == PROJ_FIREBALL || p->kind == PROJ_BOSSFIRE) {
             hw_put_sprite8(sx - 4, sy - 4, SPR_TILE_SHOT_FIRE + ((g_frame_counter >> 1) & 1),
                            1 | (p->vy < 0 ? 0x40 : 0) | (p->vx > 0 ? 0x20 : 0));
         } else if (p->kind == PROJ_BOMB) {
@@ -304,6 +315,7 @@ void boss_check_and_update(uint8_t sonic_spinning) BANKED {
                 g_objs[s].hp = 8; /* Authentic 8 hits to defeat Dr. Eggman! */
                 g_objs[s].timer = 0;
                 g_objs[s].state = 0;
+                eggman_spawn(&g_objs[s]);          /* arena-constant spawn point (src/eggman.c) */
                 break;
             }
         }
@@ -318,6 +330,23 @@ void boss_check_and_update(uint8_t sonic_spinning) BANKED {
 #define BOSS_ST_EXPLODE 0x70U
 #define BOSS_ST_RECOVER 0x71U
 #define BOSS_ST_ESCAPE  0x72U
+/* One hit on an act 3 boss, from Sonic or from an SLZ seesaw spike ball (`BossSpikeball_CheckCollision`). */
+void boss_take_hit(ActiveObj *o) BANKED {
+    if (o->hp == 0 || o->timer != 0 || o->state >= BOSS_ST_EXPLODE) return;
+    o->hp--;
+    o->timer = 30;
+    hw_play_sfx(SFX_HITBOSS);
+    if (o->hp == 0) {
+        /* `BossDefeated`: explode in place, then escape (the Egg Prison is a separate object) */
+        g_boss_defeated = 1;
+        g_score += 1000;
+        g_hud_dirty = 1;
+        o->state = BOSS_ST_EXPLODE;
+        o->hp = 179;                  /* counter for the defeated phases (`timer` is the hit flash) */
+        o->vy = 0;
+    }
+}
+
 static void boss_defeated_step(ActiveObj *o, int16_t sx, int16_t sy) {
     if (o->state == BOSS_ST_EXPLODE) {
         if ((o->hp & 7) == 0) hw_play_sfx(SFX_BOMB);
@@ -345,7 +374,7 @@ static void boss_defeated_step(ActiveObj *o, int16_t sx, int16_t sy) {
     }
     sx = (o->x - g_cam_x) >> 1;
     sy = (o->y - g_cam_y) >> 1;
-    hw_put_sprite_cols2rows(sx - 16, sy - 8, ZSPR_BOSS, 4u, 0x08 | 1 | 0x20);
+    eggman_draw(sx, sy, 1);
 }
 
 uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t sonic_spinning) BANKED {
@@ -445,28 +474,30 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
 
         /* --- Zone Act 3 Boss Movement Patterns (`GHZ3`, `MZ3`, `SYZ3`, `LZ3`, `SLZ3`) --- */
         if (g_cur_act == 8) {
-            /* SYZ3 (`Obj75`): Track Sonic horizontally, then dive straight down with floor spike! */
-            if ((g_frame_counter & 127) < 88) {
-                if (o->x < g_sonic.x - 4) o->x += 2;
-                else if (o->x > g_sonic.x + 4) o->x -= 2;
+            /* SYZ3 (`Obj75`): enter from the right at its hover height, then track Sonic (1 px/frame) and dive */
+            eggman_move(o);
+            if (o->state == 0) {
+            } else if ((g_frame_counter & 127) < 88) {
+                if (o->x < g_sonic.x - 4) o->x += 1;
+                else if (o->x > g_sonic.x + 4) o->x -= 1;
                 o->y = o->base_y + (hw_sin((uint8_t)(ph << 1)) >> 5);
             } else if ((g_frame_counter & 127) < 108) {
-                o->y += 2;
+                o->y += 5;                         /* from the $4DA hover height down to the blocks ($572) */
             } else if (o->y > o->base_y) {
                 o->y -= 3;
             }
         } else if (g_cur_act == 11) {
             /* LZ3 (`Obj77`): Weave vertically and fire darting energy charges! */
-            o->x = o->base_x + (hw_cos(ph) >> 2);
-            o->y = o->base_y + (hw_sin(ph) >> 3);
+            /* half the old rate: a full weave every 256 frames (it crossed +-64 px in 128) */
+            o->x = o->base_x + (hw_cos((uint8_t)g_frame_counter) >> 2);
+            o->y = o->base_y + (hw_sin((uint8_t)g_frame_counter) >> 3);
             if ((g_frame_counter & 63) == 0) {
                 spawn_enemy_projectile(o->x - 12, o->y + 8, -0x240, 0x80, PROJ_ENERGY);
                 hw_play_sfx(SFX_FIREBALL);
             }
         } else {
-            /* GHZ3 / MZ3 / SLZ3 Horizontal Figure-8 Sweep across Arena */
-            o->x = o->base_x + (hw_cos(ph) >> 2);
-            o->y = o->base_y + (hw_sin((uint8_t)(ph << 1)) >> 4);
+            /* GHZ3 / MZ3 / SLZ3: patrol the arena at the original height and speed (src/eggman.c) */
+            eggman_move(o);
         }
 
         sx = (o->x - g_cam_x) >> 1;
@@ -474,21 +505,26 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
 
         /* Zone-Specific Boss Weapon Attack! */
         if (g_cur_act == 2) {
-            /* GHZ3 (`Obj3D/48`): Pendulum Chain Link + Swinging Checkered Wrecking Ball (`ZSPR_BOSS_WPN`)! */
-            int16_t swing = hw_sin(ph) >> 2;
-            int16_t wx = o->x + swing;
-            int16_t wy = o->y + 42;
-            hw_put_sprite8(((o->x + (swing >> 1) - g_cam_x) >> 1) - 4, ((o->y + 21 - g_cam_y) >> 1) - 4, ZSPR_BOSS_WPN + 12, 0x08 | 5);
-            if (!g_sonic.dead && bg_overlap(g_sonic.x, g_sonic.y, 8, 14, wx, wy, 10, 10)) {
+            /* GHZ3 (`48 GHZ Wrecking Ball`): chain anchor 32 px under the ship, links every 16 px and the ball at
+               $60 from the anchor (`GBall_PosData`), swinging +-90 degrees. It used to hang 42 px under the ship, high
+               above Sonic, instead of sweeping the arena floor. */
+            int8_t ang = (int8_t)((hw_sin((uint8_t)g_frame_counter) * 0x40) >> 8);
+            int16_t ax = o->x, ay = o->y + 32;
+            int16_t si = hw_sin((uint8_t)ang), co = hw_cos((uint8_t)ang);
+            int16_t wx = ax + ((si * 0x60) >> 8);
+            int16_t wy = ay + ((co * 0x60) >> 8);
+            uint8_t k;
+            for (k = 1; k <= 4; k++) {
+                int16_t lx = ax + ((si * (int16_t)(k << 4)) >> 8);
+                int16_t ly = ay + ((co * (int16_t)(k << 4)) >> 8);
+                hw_put_sprite8(((lx - g_cam_x) >> 1) - 4, ((ly - g_cam_y) >> 1) - 4, ZSPR_BOSS_WPN + 12, 0x08 | 5);
+            }
+            if (!g_sonic.dead && bg_overlap(g_sonic.x, g_sonic.y, 8, 14, wx, wy, 14, 14)) {
                 sonic_hurt_or_kill(0);
             }
             hw_put_sprite16((wx - g_cam_x) >> 1, (wy - g_cam_y) >> 1, ZSPR_BOSS_WPN, 0x08 | 6);
         } else if (g_cur_act == 5) {
-            /* MZ3 (`Obj73/74`): Drop Incendiary Lava Fireballs onto Marble Arena! */
-            if ((g_frame_counter & 63) == 16) {
-                spawn_enemy_projectile(o->x, o->y + 12, 0, 0x180, PROJ_FIREBALL);
-                hw_play_sfx(SFX_FIREBALL);
-            }
+            /* MZ3: fire bombs and lava balls come from the ship's own cycle (src/eggman.c) */
         } else if (g_cur_act == 8) {
             /* SYZ3 (`Obj75/76`): Protruding ventral spike (`ZSPR_BOSS_WPN + 4`) + 10-Block Destructible Arena Floor! */
             update_syz3_destructible_blocks(o);
@@ -497,41 +533,28 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
                 sonic_hurt_or_kill(0);
             }
         } else if (g_cur_act == 14) {
-            /* SLZ3 (`Obj7A/7B`): Drop Bouncing Spiked Bombs onto Star Light Seesaws! */
-            if ((g_frame_counter & 63) == 24) {
-                spawn_enemy_projectile(o->x, o->y + 14, (o->x > g_sonic.x) ? -0x120 : 0x120, 0x100, PROJ_BOMB);
-                hw_play_sfx(SFX_BUMPER);
-            }
+            /* SLZ3: spike balls are dropped onto the seesaws by the ship's patrol (src/eggman.c) and launched by
+               them (zp_syz_slz.c), where a ball that meets the ship hits it */
         }
 
         /* Eggman Hovercraft Hit Detection (`8` hits -> Prison Capsule `0x3E`!) */
         if (o->hp > 0 && o->timer == 0 && !g_sonic.dead &&
             bg_overlap(g_sonic.x, g_sonic.y, 12, 16, o->x, o->y, 20, 18)) {
             if (sonic_spinning) {
-                o->hp--;
-                o->timer = 30;
                 g_sonic.ysp = -g_sonic.ysp;
                 if (g_sonic.ysp > -0x300) g_sonic.ysp = -0x380;
-                hw_play_sfx(SFX_HITBOSS);
-                if (o->hp == 0) {
-                    /* `BossDefeated`: explode in place, then escape (the Egg Prison is a separate object) */
-                    g_boss_defeated = 1;
-                    g_score += 1000;
-                    g_hud_dirty = 1;
-                    o->state = BOSS_ST_EXPLODE;
-                    o->hp = 179;                  /* counter for the defeated phases (`timer` is the hit flash) */
-                    o->vy = 0;
-                    return 1;
-                }
+                boss_take_hit(o);
+                if (o->state >= BOSS_ST_EXPLODE) return 1;
             } else {
                 sonic_hurt_or_kill(0);
             }
         }
 
         if (!(o->timer > 0 && (g_frame_counter & 1))) {
-            uint8_t boss_base = (o->timer > 0) ? (ZSPR_BOSS + 8) : ZSPR_BOSS;
-            uint8_t boss_flip = (g_sonic.x > o->x) ? 0x20 : 0;
-            hw_put_sprite_cols2rows(sx - 16, sy - 8, boss_base, 4u, 0x08 | 1 | boss_flip);
+            /* faces the way it moves (patrol), or Sonic (SYZ / LZ); blinks while hit */
+            uint8_t boss_flip = (g_cur_act == 8 || g_cur_act == 11) ? (g_sonic.x > o->x) :
+                                (g_cur_act == 5) ? (uint8_t)(o->subtype >> 7) : (o->vx > 0);
+            eggman_draw(sx, sy, boss_flip);
         }
         return 1;
     }
