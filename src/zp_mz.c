@@ -350,32 +350,55 @@ static void mz_lavawall(ActiveObj *o) {
             pr_cells(sx - 32 + ((int16_t)c << 4), sy - 24 + ((int16_t)r << 3), zp_mz_gycol, ZP_MZ_GYCOL_N, 0);
 }
 
-/* 0x30 Glass pillar (`30 MZ Large Green Glass Blocks.asm`): a pillar of 64 px width. Types: 0 static, 1/2 wobble (+$12),
-   3 pushed down by Sonic landing, 4 moved by switch. Height 112 (short) / 144 (tall); top cap + repeated body rows. */
+/* 0x30 Glass pillar (`30 MZ Large Green Glass Blocks.asm`): 64 px wide, 144 px tall for subtypes 0..2 and 112 px for
+   the rest (`Glass_Main`), with its caps at both ends. Types: 0 static, 1/2 wobble (+$12), 3 pushed down by Sonic
+   landing, 4 moved by switch. Drawn whole around the object's centre like the original (only the two edge cell
+   columns: the thin middle lines would double the sprites), solid over its full height. */
 static void mz_glass(ActiveObj *o) {
     uint8_t t = (uint8_t)(o->subtype & 7U);
-    uint8_t tall = (uint8_t)(!(o->subtype & 0x08U) && ((o->subtype >> 4) & 1U) == 0);
-    int16_t sx, sy, off, h;
-    uint8_t k, rows;
+    uint8_t tall = (uint8_t)(o->subtype < 3U);
+    int16_t d = 0;
 
-    (void)tall;
-    h = 112;
-    if (t == 1 || t == 2) {
-        int16_t v = (int16_t)OSC_HI(0x12);
-        if (t == 2) v = 0x40 - v;
-        o->y = o->base_y + (v >> 1);
-    } else if (t == 4) {
-        if (g_button_state & 1U) {
-            if (o->y < o->base_y + 0x80) o->y += 2;
-        }
+    /* `Glass_Types` / `Glass_UpdateY`: y = origin - d. hp = `glass_distanceY` (144 at start), state bit 7 = set up,
+       bit 0 = Sonic on it, bit 1 = touched once, bit 2 = switch seen, bit 6 = stomped and moving down,
+       vx = pixels left of this stomp, timer = delay before it moves. */
+    if (!(o->state & 0x80U)) {
+        o->state = 0x80U;
+        o->hp = 144;
     }
-    off = 0;
-    pr_solid(o, 32 + 11, 28, 32);
-    sx = ZP_SX(o);
-    sy = ZP_SY(o);
-    rows = (uint8_t)((h - 32) >> 4);
-    pr_cells(sx, sy - 28, zp_mz_glcap, ZP_MZ_GLCAP_N, 0);
-    for (k = 0; k < rows && k < 3; k++) pr_cells(sx, sy - 20 + (int16_t)(k << 3) + off, zp_mz_glmid, ZP_MZ_GLMID_N, 0);
+    if (t == 1) {                                   /* rises up to 64 px with oscillator $12 */
+        d = (int16_t)OSC_HI(0x12);
+    } else if (t == 2) {                            /* the same, opposite phase */
+        d = 64 - (int16_t)OSC_HI(0x12);
+    } else if (t == 3) {                            /* sinks 16 px per landing after the first, the 6th time 64 */
+        if (g_stand_obj == o) {
+            if (!(o->state & 0x41U)) {
+                o->state |= 1U;
+                if (o->state & 2U) {
+                    o->state |= 0x40U;
+                    o->vx = (o->hp == 64) ? 64 : 16;
+                    o->timer = 10;
+                } else {
+                    o->state |= 2U;
+                }
+            }
+        } else {
+            o->state &= (uint8_t)~1U;
+        }
+        if ((o->state & 0x40U) && (o->timer == 0 || --o->timer == 0)) {
+            if (o->hp == 0 || --o->vx == 0) o->state &= (uint8_t)~0x40U;
+            if (o->hp) o->hp--;
+        }
+        d = o->hp;
+    } else if (t == 4) {                            /* starts 144 px up, comes down 2 px a frame after its switch */
+        if (!(o->state & 4U) && (g_button_state & (uint8_t)(1U << ((o->subtype >> 4) & 7U)))) o->state |= 4U;
+        if ((o->state & 4U) && o->hp) o->hp -= 2;
+        d = o->hp;
+    }
+    o->y = o->base_y - d;
+    pr_solid(o, 32 + 11, tall ? 72 : 56, 32);
+    if (tall) pr_cells(ZP_SX(o), ZP_SY(o), zp_mz_gltall, ZP_MZ_GLTALL_N, 0);
+    else pr_cells(ZP_SX(o), ZP_SY(o), zp_mz_glshort, ZP_MZ_GLSHORT_N, 0);
 }
 
 /* ------------------------------------------------------------------------------------------------ */

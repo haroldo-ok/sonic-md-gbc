@@ -8,6 +8,78 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 00000000000000. Marble Zone Glass Pillars Move as in the Original (2026-12-05)
+
+- **Glass pillar movement (object 30) now follows `Glass_Types` / `Glass_UpdateY`:** y = origin − distance.
+- **Types 1 / 2 (the MZ1 row):** they rise up to 64 px with oscillator $12, in opposite phases. The port added
+  half the oscillation instead, so they only sank 32 px into the floor and never opened the way.
+- **Type 4 (MZ2, MZ3):** it starts 144 px above its map position and comes down 2 px a frame, permanently, once
+  the switch named by the upper subtype digit is pressed (0x14 → button 1). The port put it straight on its map
+  position, blocking the corridor at MZ3 x≈$1A0, and always looked at button 0.
+- **Type 3:** the stomp pillar, a prototype leftover that is not placed in any act, sinks 16 px per landing after
+  the first, and 64 px on the sixth.
+
+### 0000000000000. Marble Zone Glass Pillars Drawn Whole (2026-12-05)
+
+- **What was wrong:** the moving glass pillars (object 30) were drawn as a top cap and at most 3 body rows,
+  starting 128 px above the object centre. Their lower half and their bottom cap never showed, and the drawing did
+  not line up with the collision (half height 28).
+- **Now, as `Map_Glass` / `Glass_Main`:**
+  - The pillars are drawn whole, centred on the object: 144 px for subtypes 0..2 and 112 px for the others.
+  - They are solid over that full height (`SolidObject` half height 72 / 56), so Sonic stands on the drawn top.
+- **Sprite budget:** only the two edge cell columns are drawn (the thin middle lines are left out): 18 / 14 sprites
+  per pillar. All four columns would take 36, nearly the whole 40-sprite OAM. Where four pillars share the screen
+  (the MZ1 row), the last one drawn can still lose cells to the 40-sprite limit.
+- **Hand-made cell lists:** `zp_mz_gltall` / `zp_mz_glshort` are hand-made in `generated/zp_mz.h` from the
+  existing edge tile. That file already carries hand-added stomper sizes, so regenerating it with
+  `tools/zone_props.py` would lose them.
+
+### 000000000000. End-of-Act Panel: Full Screen, Original Timing (2026-12-05)
+
+- **Full screen:** the "SONIC HAS PASSED" panel is back on a full-screen black window, with its rows centred
+  (window rows 5..11), and sprites are cleared again when the act ends.
+- **Original timing (object 3A):**
+  - 3 s with the panel up before the tally (`Got_Wait`).
+  - Each remaining bonus then ticks down by 100 a frame into the score (`Got_Bonus`), with a "blip"
+    (`SFX_SWITCH`) every 4th frame and a "ka-ching" when both are empty.
+  - 3 s more before the next act.
+  - A 50000 time bonus now takes about 14.5 s in all, as on the MD, so the act clear jingle plays to its end. The
+    old count went 500 a frame, left after 72 passes and could be skipped with START.
+- **Timed in VBlanks:** the waits use VBlanks (`sys_time`), not passes of the mode loop. Redrawing the numbers makes
+  a pass take two frames, which had doubled every wait.
+
+### 00000000000. Original Title Cards and End-of-Act Card (2026-12-05)
+
+- **Zone title cards (object 34):** they are drawn from the original art (`Nem_TitleCard`, `Map_Card`) at their
+  final positions (`Card_ConData` / `Card_ItemData`): zone name, "ZONE", the blue oval, and "ACT" with the act
+  number. Final Zone has no act number, as in the original.
+  - They are halved like the rest of the port. Pixels are first sorted into the 4 colours the window palette can
+    hold (black, oval blue, yellow, white), so the thin serif strokes survive.
+  - The screen goes black and the card moves in one column per frame (the MD's 16 px), stays while the act loads,
+    holds a moment, then slides out to the right, uncovering the act.
+- **End-of-act card (object 3A):** "SONIC HAS / PASSED", the oval with the act number, and the SCORE / TIME BONUS /
+  RING BONUS tally in the yellow HUD font with HUD digits.
+  - It sits in a 7-row band at the bottom of the screen. The act stays visible above it, with Sonic, as in the
+    original (the window cannot be see-through).
+  - The tally keeps the original width with half the height: the 8×16 HUD font is unreadable at 4 px wide. The
+    digits are whole tiles, so the count only rewrites window cells.
+  - Some details changed to fit the 47 window tiles:
+    - The small ovals sit right after SCORE / BONUS instead of behind their last letter.
+    - The tiny "ACT" inside the oval is dropped; the act number stays.
+    - Repeated letters use one shape each.
+    - "SONIC HAS PASSED" letters are snapped to the tile grid.
+- **Tooling and code:**
+  - New tool `tools/cards.py` generates `generated/cards_data.h`: 240 unique tiles shared by all 23 cards, ~5.9 KB.
+  - New file `src/cards.c` (bank 48).
+  - `reload_common_hud_and_sprites` no longer loads the window font. It is loaded once the card has gone
+    (`hw_load_win_font`).
+  - The Makefile now tracks `cards_data.h`, `see_bake.h` and `stp_card.h`.
+- **Tests:**
+  - The black-screen check accepts a mostly black frame that still shows at least 3 colours over at least 1.5% of
+    the screen. That is what the original card is; a dead screen has 1–2 colours.
+  - The fixed-frame waits after loading an act now wait for the card to leave (HUD at WY=128).
+  - The GHZ cloud check captures the background with sprites off.
+
 ### 0000000000. Star Light Loops, Boss Flicker, STP and Level Select Screens (2026-12-05)
 
 - **Collision: full blocks seen from behind.** In `FindFloor2` / `FindWall2` (`.negfloor`), the original returns

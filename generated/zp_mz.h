@@ -199,4 +199,46 @@ static const PropCell zp_mz_glmid[4] = {
     { 8, -20, 66, 0x2F },
 };
 
+/* 0x30 glass pillar, whole: the edge cell column (tile 66, the outer column of `glmid`) on both sides of the
+   144 px (tall) / 112 px (short) pillar, centred on the object. Hand-made from the existing tiles (this file also
+   carries hand-added stomper sizes, so it is not regenerated); the thin middle lines are left out. */
+#define ZP_MZ_GLTALL_N 18
+static const PropCell zp_mz_gltall[18] = {
+    { -16, -36, 66, 0x0F },
+    { 8, -36, 66, 0x2F },
+    { -16, -28, 66, 0x0F },
+    { 8, -28, 66, 0x2F },
+    { -16, -20, 66, 0x0F },
+    { 8, -20, 66, 0x2F },
+    { -16, -12, 66, 0x0F },
+    { 8, -12, 66, 0x2F },
+    { -16, -4, 66, 0x0F },
+    { 8, -4, 66, 0x2F },
+    { -16, 4, 66, 0x0F },
+    { 8, 4, 66, 0x2F },
+    { -16, 12, 66, 0x0F },
+    { 8, 12, 66, 0x2F },
+    { -16, 20, 66, 0x0F },
+    { 8, 20, 66, 0x2F },
+    { -16, 28, 66, 0x0F },
+    { 8, 28, 66, 0x2F },
+};
+#define ZP_MZ_GLSHORT_N 14
+static const PropCell zp_mz_glshort[14] = {
+    { -16, -28, 66, 0x0F },
+    { 8, -28, 66, 0x2F },
+    { -16, -20, 66, 0x0F },
+    { 8, -20, 66, 0x2F },
+    { -16, -12, 66, 0x0F },
+    { 8, -12, 66, 0x2F },
+    { -16, -4, 66, 0x0F },
+    { 8, -4, 66, 0x2F },
+    { -16, 4, 66, 0x0F },
+    { 8, 4, 66, 0x2F },
+    { -16, 12, 66, 0x0F },
+    { 8, 12, 66, 0x2F },
+    { -16, 20, 66, 0x0F },
+    { 8, 20, 66, 0x2F },
+};
+
 #endif

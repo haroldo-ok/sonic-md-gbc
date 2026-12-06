@@ -1443,7 +1443,7 @@ uint8_t g_ring_last_frame = 0xFF;
 static void reload_common_hud_and_sprites(void) {
     SWITCH_ROM(4);
     VBK_REG = 1;
-    set_bkg_data(80, 48, hud_font_tiles);
+    /* the window font (80..127) is loaded separately (`hw_load_win_font`): a title card is using those tiles */
     set_bkg_data(BKG_RING_TILE_BASE, 16, ring_bg_tiles);
     g_ring_last_frame = 0xFF;
     VBK_REG = 0;
@@ -1457,7 +1457,6 @@ void hw_load_act(uint8_t act_idx) {
     int16_t sx, sy;
     uint8_t hold;
     uint16_t pal_ram[32];
-    char act_label[16];
 
     if (act_idx >= NUM_PLAYABLE_ACTS) act_idx = 0;
     g_cur_act = act_idx;
@@ -1471,10 +1470,6 @@ void hw_load_act(uint8_t act_idx) {
         g_ram_act = g_acts[act_idx];
         g_ram_vset = g_visual_sets[g_ram_act.vset_idx];
     }
-    for (hold = 0; hold < 15 && g_ram_act.label[hold]; hold++) {
-        act_label[hold] = g_ram_act.label[hold];
-    }
-    act_label[hold] = '\0';
     for (hold = 0; hold < 16; hold++) {
         uint8_t b = g_ram_vset.chunk_base_bank + hold;
         s_zone_chunk_ptrs[hold] = (b < 128U) ? g_chunk_bank_ptrs[b] : 0;
@@ -1496,9 +1491,8 @@ void hw_load_act(uint8_t act_idx) {
     memcpy(s_col_ram, g_ram_vset.col1, g_ram_vset.num_m16);
     memcpy(s_col_ram + 1024U, g_ram_vset.col2, g_ram_vset.num_m16);
 
-    /* Display crisp colorful Sonic Title Card Window during seamless VRAM streaming */
-    set_bkg_palette(7, 1, &g_ram_vset.bg_pal[28]);
-    hw_show_transition_card(act_label, "ZONE", (uint8_t)((act_idx % 3) + 1));
+    /* Original title card (object 34, src/cards.c) slides in and stays while the act streams in behind it */
+    card_title_show(act_idx);
 
     /* Stream 464 Zone BG tiles + 128 Zone Sprite tiles cleanly across VBlanks */
     SWITCH_ROM(g_ram_vset.tiles_bank);
@@ -1559,17 +1553,20 @@ void hw_load_act(uint8_t act_idx) {
     hw_step_sonic_anim();
 
     memcpy(pal_ram, g_ram_vset.bg_pal, sizeof(pal_ram));
-    set_bkg_palette(0, 8, pal_ram);
+    set_bkg_palette(0, 7, pal_ram);                  /* palette 7 (HUD) is the card's until it leaves */
     set_sprite_palette(0, 8, g_default_obj_pals);
     if (g_ram_act.vset_idx == 0) set_sprite_palette(6, 2, g_ghz_obj_pal67);   /* GHZ: dirt/wood + grass for bridge, ledge, platforms */
     else set_sprite_palette(6, 2, g_zp_pal67[g_ram_act.vset_idx]);            /* other zones: platform / block / hazard colours */
     hw_play_bgm(g_ram_act.music_id);
     hw_refresh_full_viewport();
 
-    /* Hold Title Card briefly so player reads Zone & Act, then reveal HUD bar at WY=128! */
-    for (hold = 0; hold < 2; hold++) {
+    /* Hold the card (`Card_Wait`), slide it out to uncover the act, then bring back the font and the HUD bar */
+    for (hold = 0; hold < 20; hold++) {
         vsync();
     }
+    card_title_out();
+    hw_load_win_font();
+    set_bkg_palette(7, 1, pal_ram + 28);
     hw_update_hud();
     WX_REG = 7;
     WY_REG = 128;
@@ -1619,6 +1616,7 @@ void hw_load_special_stage_vram(uint8_t ss_idx, int16_t *out_sx, int16_t *out_sy
     set_bkg_data(1, 64, ss_vram_tiles);
     vsync();
     reload_common_hud_and_sprites();
+    hw_load_win_font();
     vsync();
     set_bkg_palette(0, 8, ss_pals);
     g_sonic.invuln = 0;
@@ -2868,6 +2866,7 @@ void main(void) {
 
     /* Preload HUD/Font tiles (Bank 1 BG 80..127) + Common Sprites (Bank 0 OBJ 32..127) */
     reload_common_hud_and_sprites();
+    hw_load_win_font();
 
     /* Load Battery-Backed MBC5 SRAM Save State & keep MBC5 fast RAM (`$A200..$B9FF` caches) enabled! */
     sram_load_or_init();

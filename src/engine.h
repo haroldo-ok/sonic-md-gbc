@@ -416,7 +416,12 @@ void boss_take_hit(ActiveObj *o) BANKED;
 extern uint8_t g_see_on;
 extern uint8_t g_see_tilt[3];
 void hw_restream_row(int16_t wx, int16_t by);
-void hw_load_win_font(void);        /* bosses_and_gimmicks.c */
+void hw_load_win_font(void);
+/* original title / end-of-act cards (src/cards.c, bank 48) */
+void card_title_show(uint8_t act) BANKED;
+void card_title_out(void) BANKED;
+void card_got_show(uint8_t act3, uint32_t score, uint16_t tbonus, uint16_t rbonus) BANKED;
+void card_got_numbers(uint32_t score, uint16_t tbonus, uint16_t rbonus) BANKED;        /* bosses_and_gimmicks.c */
 void physics_land_on_object(void) BANKED;
 
 /* Bank 2: Level Objects & All 16 Sonic 1 Badnik AIs (`src/objects.c`) */

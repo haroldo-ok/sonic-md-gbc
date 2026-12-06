@@ -63,7 +63,13 @@ def analyze_frame(rgb: np.ndarray, context: str, min_uniq: int = 5) -> dict:
     )
     uniq_colors = int(np.unique(packed).size)
 
-    assert black_frac < 0.92 and mean_lum > 10.0, (
+    # The original zone title card (object 34, src/cards.c) is a black screen with the card on it: up to ~97% black
+    # and 3-4 colours (FINAL ZONE has no yellow act number). A dead screen has 1-2 colours and nothing drawn, so a
+    # mostly black frame still passes when it carries at least 3 colours over at least 1.5% of the screen.
+    is_card = black_frac >= 0.92 and uniq_colors >= 3 and (1.0 - black_frac) >= 0.015
+    if is_card:
+        min_uniq = min(min_uniq, 3)
+    assert (black_frac < 0.92 and mean_lum > 10.0) or is_card, (
         f"BLACK SCREEN DETECTED at [{context}]! "
         f"black_frac={black_frac:.3f}, mean={mean_lum:.2f}, std={std_lum:.2f}, uniq={uniq_colors}"
     )
@@ -83,6 +89,23 @@ def analyze_frame(rgb: np.ndarray, context: str, min_uniq: int = 5) -> dict:
         "white_fraction": round(white_frac, 4),
         "unique_colors": uniq_colors,
     }
+
+
+def wait_title_card_gone(pb: PyBoy, mode_addr: int, max_frames: int = 300) -> int:
+    """The original title card (src/cards.c) holds the screen while the act loads, then slides out and the HUD bar
+    comes up at WY=128 (about 40-70 frames, longer than the old 2-frame card). Tick until the card is up (the
+    previous act's HUD may still be on screen when this is called), then until it has gone, plus 4 frames."""
+    for _ in range(30):
+        if pb.memory[0xFF4A] != 128 or pb.memory[0xFF4B] != 7:
+            break
+        pb.tick()
+    for f in range(max_frames):
+        if pb.memory[mode_addr] == 3 and pb.memory[0xFF4A] == 128 and pb.memory[0xFF4B] == 7:
+            break
+        pb.tick()
+    for _ in range(4):
+        pb.tick()
+    return f
 
 
 def read_u8(pb: PyBoy, addr: int) -> int:
@@ -263,7 +286,13 @@ def test_full_end_to_end_boot_gameplay_all_zones_special_stages_and_audio() -> N
         for card_f in range(52):
             pb.tick()
             analyze_frame(pb.screen.ndarray[:, :, :3], f"GHZ1_TitleCard_f{card_f}", min_uniq=2)
-        # Stage rings live in reserved CGB BG tile IDs 240..255, not the OBJ/OAM ring sprites.
+        wait_title_card_gone(pb, sym_mode)
+        # Stage rings live in reserved CGB BG tile IDs 240..255, not the OBJ/OAM ring sprites (the overlay is
+        # written over a few frames once the act is up).
+        for _ in range(60):
+            if sum(240 <= pb.memory[0x9800 + i] <= 255 for i in range(1024)) >= 4:
+                break
+            pb.tick()
         bg_ring_tiles = sum(240 <= pb.memory[0x9800 + i] <= 255 for i in range(1024))
         assert bg_ring_tiles >= 4, f"No stage-ring BG tile overlays found: {bg_ring_tiles} cells"
         ring_cells = [i for i in range(1024) if 240 <= pb.memory[0x9800 + i] <= 255]
@@ -1689,8 +1718,8 @@ def test_09_background_map_integrity_pupils_sega_and_fps():
             pb.memory[syms["_g_cur_act"]] = aid
             pb.memory[syms["_g_next_mode"]] = 3
             pb.memory[syms["_g_mode_init_done"]] = 0
-            for _ in range(55):
-                pb.tick(1, True, False)
+            pb.tick(1, True, False)
+            wait_title_card_gone(pb, syms["_g_game_mode"])
             pb.button_press("right")
             for f in range(95):
                 if f == 45:
@@ -1700,7 +1729,13 @@ def test_09_background_map_integrity_pupils_sega_and_fps():
                 pb.tick(1, True, False)
                 analyze_frame(pb.screen.ndarray[:, :, :3], f"CleanBG_{zn}_{f}", min_uniq=6)
             pb.button_release("right")
+            # BG-only capture (sprites off for one frame): the cloud / sky checks below are about the background,
+            # and an object near the top edge (a monitor) depends on how long the title card held the act
+            lcdc = pb.memory[0xFF40]
+            pb.memory[0xFF40] = lcdc & ~0x02
+            pb.tick(1, True, False)
             zone_frames[zn] = pb.screen.ndarray[:, :, :3].copy()
+            pb.memory[0xFF40] = pb.memory[0xFF40] | (lcdc & 0x02)
 
         # Parallax-only clouds/ripples are gone; the teal-blue GHZ sky contrasts with Sonic's royal blue.
         ghz_top = zone_frames["GHZ1"][0:38, :, :]

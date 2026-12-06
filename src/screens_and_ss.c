@@ -324,12 +324,11 @@ void screens_init_mode(uint8_t mode) BANKED {
         else g_time_bonus = 1000U;
         g_ring_bonus = g_rings * 100U;
 
-        set_bkg_palette(7, 1, s_ui_pal);
-        hw_show_transition_card("SONIC GOT THRU", s_ls_names[g_cur_act < 19 ? g_cur_act : 0], 0);
-        hw_print_win(2, 13, "SCORE");
-        hw_print_win(2, 14, "TIME BONUS");
-        hw_print_win(2, 15, "RING BONUS");
+        /* original "SONIC HAS PASSED" card (object 3A) in a band at the bottom, the act visible above it */
+        card_got_show((uint8_t)(g_cur_act % 3), g_score, g_time_bonus, g_ring_bonus);
         hw_play_bgm(BGM_ACTCLEAR);
+        s_mode_timer = sys_time + 180U;          /* VBlank time of the first tally step (`Got_Wait`: 3 s) */
+        g_act_clear_done = 1;                    /* 1 = waiting / counting, 2 = post-tally wait */
     } else if (mode == GM_SPECIAL_STAGE) {
         uint16_t mi;
         hw_load_special_stage_vram(g_cur_ss, &s_ss_px, &s_ss_py);
@@ -601,43 +600,41 @@ void screens_update_mode(uint8_t mode) BANKED {
         return;
     }
 
-    /* 5. Act Clear Bonus Tally (`GM_ACT_CLEAR`) */
+    /* 5. Act Clear Bonus Tally (`GM_ACT_CLEAR`), timed as object 3A (`Got_Wait` / `Got_Bonus`): 3 s with the card
+       up, then each remaining bonus ticks down by 100 a frame into the score with a "blip" every 4th frame, a
+       "ka-ching" when both are empty, and 3 s more before the next act. That leaves the act clear jingle room to
+       play to its end (the old 500-a-frame count and 72-frame exit cut it off). */
     if (mode == GM_ACT_CLEAR) {
-        if (g_time_bonus > 0 || g_ring_bonus > 0) {
-            if (g_time_bonus >= 1000) { g_time_bonus -= 500; add_score_points(500); }
-            else if (g_time_bonus >= 100) { g_time_bonus -= 100; add_score_points(100); }
-            else if (g_time_bonus > 0) { add_score_points(g_time_bonus); g_time_bonus = 0; }
-            if (g_ring_bonus >= 1000) { g_ring_bonus -= 500; add_score_points(500); }
-            else if (g_ring_bonus >= 100) { g_ring_bonus -= 100; add_score_points(100); }
-            else if (g_ring_bonus > 0) { add_score_points(g_ring_bonus); g_ring_bonus = 0; }
-            if (g_joy_pressed & (J_START | J_A)) {
-                add_score_points(g_time_bonus + g_ring_bonus);
-                g_time_bonus = 0;
-                g_ring_bonus = 0;
-            }
-            if (g_time_bonus == 0 && g_ring_bonus == 0) {
-                hw_play_sfx(SFX_CASH);
-                sram_save_progress();
-            }
-            write_u32_win(17, 13, g_score, 7);
-            write_u32_win(17, 14, g_time_bonus, 5);
-            write_u32_win(17, 15, g_ring_bonus, 5);
-        } else {
-            if (s_mode_timer == 0) {
-                write_u32_win(17, 13, g_score, 7);
-                write_u32_win(17, 14, 0, 5);
-                write_u32_win(17, 15, 0, 5);
-            }
-            s_mode_timer++;
-            if (s_mode_timer >= 72 || (g_joy_pressed & (J_START | J_A))) {
-                g_checkpoint_active = 0;
-                if (g_cur_act < 18) {
-                    g_cur_act++;
-                    g_next_mode = GM_LEVEL;
-                } else {
-                    g_next_mode = GM_ENDING;
+        /* Timed in VBlanks (`sys_time`), not in passes of this loop: redrawing the numbers makes a pass take two
+           frames, which doubled every wait and the count. `s_mode_timer` = VBlank time of the next step. */
+        if (g_act_clear_done != 2) {
+            uint8_t changed = 0;
+            while ((int16_t)(sys_time - s_mode_timer) >= 0) {
+                if (g_time_bonus || g_ring_bonus) {
+                    if (g_time_bonus) { g_time_bonus -= 100; add_score_points(100); }
+                    if (g_ring_bonus) { g_ring_bonus -= 100; add_score_points(100); }
+                    changed = 1;
+                    if ((s_mode_timer & 3) == 0 && (g_time_bonus || g_ring_bonus)) hw_play_sfx(SFX_SWITCH);
+                    s_mode_timer++;
                 }
-                return;
+                if (!g_time_bonus && !g_ring_bonus) {
+                    hw_play_sfx(SFX_CASH);
+                    sram_save_progress();
+                    g_act_clear_done = 2;
+                    s_mode_timer = sys_time + 180U;              /* Got_Wait (3 s) after the tally */
+                    break;
+                }
+            }
+            if (changed) card_got_numbers(g_score, g_time_bonus, g_ring_bonus);
+            return;
+        }
+        if ((int16_t)(sys_time - s_mode_timer) >= 0) {
+            g_checkpoint_active = 0;
+            if (g_cur_act < 18) {
+                g_cur_act++;
+                g_next_mode = GM_LEVEL;
+            } else {
+                g_next_mode = GM_ENDING;
             }
         }
         return;
