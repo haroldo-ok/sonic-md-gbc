@@ -8,6 +8,117 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 00000000000000000. Viewer Reports: Pause, Ring Colours, Original HUD, Original Springs (2026-12-10)
+
+- **Pause freezes every object.** START only stopped Sonic. `objects_update_and_draw()` still ran, so badniks
+  (Moto Bugs…), platforms, the boss and lost rings kept moving.
+  - Now nothing runs while paused, as `PauseGame` stops all objects. The sprite table keeps the last frame's
+    picture.
+  - New test `test_pause_freezes_objects_and_keeps_hud`.
+- **Rings have the original colours, the same in the level and when lost.**
+  - Before, BG rings borrowed two colours of a terrain palette: orange in GHZ, purple-ish in MZ, no gold in
+    SLZ / SBZ. Lost rings were a different gold.
+  - Both now use the original ring colours (yellow, dark edge, white glint): BG palette 7 and OBJ palette 2 are
+    the same.
+  - The BG ring tiles use the ring sprite's colour indices as they are (`build_ring_background_tiles`).
+- **The HUD is the original one (`21 HUD.asm`):**
+  - Yellow SCORE / TIME / RINGS labels with their black shadow, white digits, and the lives box's SONIC × N.
+  - Layout, in the 2-row bar:
+    - Row 0: `SCORE` and the score, then `SONIC× n`.
+    - Row 1: `TIME m:ss` and `RINGS` with the rings.
+  - Leading zeros are blank, as the original writes them. The bar's background is the zone's backdrop colour,
+    so it reads like the Genesis overlay.
+  - The emerald counter is gone (the original has none).
+  - Glyphs come from `tools/hud_tiles.py` (new):
+    - Labels: `HUD.nem` and the E of `HUD Numbers.unc`. The 8×16 letters are resampled to 7 rows and their
+      drop shadow is redrawn.
+    - Digits: the lives counter's own 8×8 digits.
+    - SONIC and ×: the lives box.
+  - The glyphs replace the window font's slots 84.. in a level. Any text print (pause, debug, cards, menus)
+    reloads the font first and blanks the bar.
+- **Springs are drawn from the original art** (`Map_Spring`, 2:1).
+  - Upright springs (`Spring Horizontal.nem`):
+    - At rest: the 16×8 red / yellow pad over the squashed coil.
+    - After a bounce: the 16×16 extended frame (pad up, coil, base), for the 6 frames of `Ani_Spring`.
+  - Sideways springs (`Spring Vertical.nem`): the 8×16 rest frame; the pad shoots out when fired.
+  - They replace the hand-drawn tall-coil spring. The art file names are swapped in the original:
+    `ArtTile_Spring_Horizontal` is for upright springs.
+- **Tests:**
+  - The ring palette (7) and spring tile (62) checks follow the new design.
+  - The GHZ1 goal teleport frame (sky + the 4-colour HUD) accepts 4 colours.
+- **Measured, not changed:**
+  - Objects already despawn off camera as the original's `out_of_range` does (160 px left / 480 px right, in
+    MD px; 24 slots).
+  - Running through the first acts averages 36–46 fps (dips to 24–30 at speed). That's the same as the
+    previous build.
+  - Eggman on a BG band (a mid-frame scroll split) is possible during boss fights, because the camera is
+    locked, but it needs a free BG palette and free BG tiles. There are none: 8 / 8 palettes and 512 / 512
+    tiles are in use.
+
+### 0000000000000000. Special Stage Blocks Rotate and Animate (2026-12-06)
+
+- **The walls rotate with the stage, as `SS_AnimateBlocks` does.** The original has 16 pre-rotated frames of
+  `Map_SSWalls` covering 0..90°, shown by (angle / 4) & 15.
+  - All 16 are shrunk to 8×8. The four colours share each frame's tile: they use the same colour indices with
+    `Pal_Special` lines 0..3.
+  - The black outline is left to the sky. The face, dark side and white highlight keep the turning visible.
+- **The other animations of that routine:**
+  - Rings spin (4 frames).
+  - GOAL, UP, DOWN, red/white and the emeralds flash (2 frames). GOAL's flash frame gets its own red palette.
+  - Glass shimmers (4 frames that are flips of one frame, done with the CGB flip bits).
+  - The wall blink: 2 of every 8 walls of a colour show the previous colour's palette, moving every 8 frames.
+- **Implementation:**
+  - The renderer's block → tile / attribute tables are now changed at run time. WRAM is full, so they and the
+    animation counters live in the level's object table (`g_objs`), which is unused during the special stage.
+  - Adding even 9 bytes to WRAM shifted the SEGA voice buffers and failed its waveform check.
+- **Palettes:** 4 go to the walls. The other blocks share 3, seeded with their colour families (red / white,
+  ring yellow, grey / white) and refined by k-means, so every block counts the same.
+- **White fade:** it now recalculates the palettes only when it steps. It runs at ~47 fps and lasts the original
+  60 frames (it was 30 fps, lasting 2 s).
+- **Frame rate:** play still runs at 55–58 fps.
+
+### 000000000000000. Special Stage Rebuilt from Object 09 (2026-12-06)
+
+- **Physics are now Sonic's own special stage object (`09 Sonic in Special Stage.asm`).** It replaces the port's
+  free-floating ball.
+  - He has a real position in MD pixels (16.16) and a ground speed (accel $C, decel $40, max $800).
+  - Walking is along the stage's "floor", with the angle snapped to 90°.
+  - Gravity is $2A towards the bottom of the screen. Each axis is stopped by `SonicSS_FindWall`, which checks the
+    4 blocks around (x+20, y+68) / 24.
+  - He jumps at $680 away from the floor.
+  - The view now follows him instead of being steered directly.
+- **Every block does what it does in the original (`SonicSS_ChkItems`):**
+  - Rings sparkle, give lives at 100 / 200, and a continue at 50.
+  - 1-Ups.
+  - Bumpers throw Sonic at $700 away from their centre and flash.
+  - UP / DOWN double or halve the spin, then turn into each other.
+  - R reverses the spin.
+  - Glass goes blue → green → yellow → pink → gone.
+  - Ghost blocks turn solid after their trigger row.
+  - UP / DOWN and R have the original 30-frame timeouts.
+  - The spin starts at $40 a frame.
+- **Exits:**
+  - GOAL blocks and the Chaos Emerald (after its sparkle, with the emerald jingle) spin the stage up to $1800, then
+    fade it to white.
+  - The results follow. They count the ring bonus at the original 10 points a frame and use the original texts
+    (CHAOS EMERALDS / SPECIAL STAGE / SONIC GOT THEM ALL).
+  - Then the next act starts.
+  - Stages already won are skipped, as `SS_Load` does.
+- **Blocks drawn from the original art (`tools/ss_tiles.py`, new):**
+  - Walls in four colours, bumper, W, GOAL, 1UP, UP, DOWN, R, red/white, glass, rings, the six emeralds, ghost,
+    and the sparkles.
+  - Each is rendered at 24 px from its Nemesis art, mapping and `Pal_Special` line, shrunk to one 8×8 tile, then
+    packed into 35 tiles and 7 palettes.
+  - `tools/cards.py`'s mapping parser now also reads dotted labels (`.front:`).
+- **Speed:** divisions by 24 use a table and the 90° moves use no multiply, keeping the stage at 55–58 fps
+  (a 32-bit-maths version ran at 30).
+- **Tests:** new `test_special_stage_physics_items_and_exit`. It checks rings while walking, picks up an emerald,
+  then checks the spin-up → white fade → results → next act sequence.
+- **Limits:**
+  - A block is 8 px on screen (1/3 of the original 24 px), so the stage shows more of the maze than the Mega
+    Drive does.
+  - The bird / fish background is not drawn.
+
 ### 00000000000000. Marble Zone Glass Pillars Move as in the Original (2026-12-05)
 
 - **Glass pillar movement (object 30) now follows `Glass_Types` / `Glass_UpdateY`:** y = origin − distance.

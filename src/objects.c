@@ -299,10 +299,9 @@ static void hw_queue_bkg_ring(int16_t world_x, int16_t world_y) {
     ring_build_cells(k, 1);
 }
 
-/* BG palette for rings per visual set: the sky-matched palette whose colours 1 / 3 are closest to the ring's orange
-   edge / gold body (the ring tiles use only those two). Palette 3 was hard-wired; it is gold in GHZ but purple in MZ,
-   green in SLZ, grey in SBZ. SLZ and SBZ2/3 have no gold palette at all; they get the least-bad one. */
-static const uint8_t k_ring_bg_pal[9] = { 3, 2, 1, 2, 1, 3, 0, 0, 3 };
+/* BG rings use palette 7 (`hw_set_hud_palette`): the level backdrop + the original ring colours (dark edge, yellow,
+   white glint), the same as the lost rings' OBJ palette 2. (They used to borrow two colours of a terrain palette:
+   orange in GHZ, and no gold at all in SLZ / SBZ.) */
 
 /* Remove the overlay tile (if still ours) at BG cell `pos`. */
 static void ring_clear_cell(uint16_t pos) {
@@ -335,7 +334,7 @@ static void ring_draw_cell(uint16_t cell) {
         }
         VBK_REG = 1;
         while (STAT_REG & STATF_BUSY) {}
-        *p = (uint8_t)(0x08U | k_ring_bg_pal[g_ram_act.vset_idx]); /* bank 1 + the zone's ring palette */
+        *p = 0x0FU;                       /* bank 1 + palette 7 (the ring colours) */
         VBK_REG = 0;
     }
 }
@@ -1365,12 +1364,27 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
                     }
                 }
             }
+            /* `Ani_Spring`: after a bounce 1 flat, 2 rest, 6 extended frames (timer 8 -> 0), then at rest */
             if (horiz) {
-                hw_put_sprite16(sx + (o->timer ? (xflip ? -2 : 2) : 0), sy,
-                                SPR_TILE_SPRING + 4, sp_pal | (xflip ? 0x20 : 0));
+                /* `.spg_Left` (8x16); extended (`.spg_LeftExt`): the pad shoots out by 8 MD px */
+                int16_t hx = sx - 4 + ((o->timer >= 1 && o->timer <= 6) ? (xflip ? -4 : 4) : 0);
+                uint8_t a = sp_pal | (xflip ? 0x20 : 0);
+                hw_put_sprite8(hx, sy - 8, SPR_TILE_SPRING + 6, a);
+                hw_put_sprite8(hx, sy, SPR_TILE_SPRING + 7, a);
+            } else if (o->timer >= 1 && o->timer <= 6) {
+                /* `.spg_UpExt` (16x16, pad 12 px above the centre); upside down: flipped about the centre */
+                uint8_t a = sp_pal | (upside_down ? 0x40 : 0);
+                int16_t t = upside_down ? sy + 4 : sy - 12;   /* row of the pad tiles (+2, +4) */
+                int16_t b = sy - 4;                           /* row of the coil + base tiles (+3, +5) */
+                hw_put_sprite8(sx - 8, t, SPR_TILE_SPRING + 2, a);
+                hw_put_sprite8(sx - 8, b, SPR_TILE_SPRING + 3, a);
+                hw_put_sprite8(sx, t, SPR_TILE_SPRING + 4, a);
+                hw_put_sprite8(sx, b, SPR_TILE_SPRING + 5, a);
             } else {
-                hw_put_sprite16(sx, sy + (o->timer ? (upside_down ? 2 : -2) : 0),
-                                SPR_TILE_SPRING, sp_pal | (upside_down ? 0x40 : 0));
+                /* `.spg_Up` (16x8 around the centre) */
+                uint8_t a = sp_pal | (upside_down ? 0x40 : 0);
+                hw_put_sprite8(sx - 8, sy - 4, SPR_TILE_SPRING, a);
+                hw_put_sprite8(sx, sy - 4, SPR_TILE_SPRING + 1, a);
             }
         return 0;
         }

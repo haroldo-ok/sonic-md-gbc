@@ -480,8 +480,9 @@ const uint16_t g_default_obj_pals[32] = {
     0x0000, RGB8(8, 8, 24),     RGB8(36, 76, 248),  RGB8(252, 240, 212),
     /* OBP1: Crimson + Pure White + Black Outline (Sonic Shoes, Springs, Lamp, Eggman, Fireballs) */
     0x0000, RGB8(16, 16, 24),   RGB8(244, 28, 24),  RGB8(252, 252, 252),
-    /* OBP2: Gleaming Gold + White + Dark Bronze (Rings, Monitors, Giant Ring, Capsule, Sparkles) */
-    0x0000, RGB8(108, 52, 0),   RGB8(252, 204, 0),  RGB8(252, 252, 252),
+    /* OBP2: the original ring colours, dark edge + yellow + white (Rings, Monitors, Giant Ring, Capsule, Sparkles);
+       the same as BG palette 7, so lost rings and rings in the level look alike */
+    0x0000, RGB8(80, 80, 0),    RGB8(248, 248, 0),  RGB8(248, 248, 248),
     /* OBP3: Red/Gold Badniks (Moto Bug, Crabmeat, Chopper, Caterkiller, Yadrin, Splats) */
     0x0000, RGB8(16, 16, 28),   RGB8(244, 36, 24),  RGB8(252, 248, 232),
     /* OBP4: Cyan/Cobalt Blue Badniks & Aura (Buzz Bomber, Burrobot, Roller, Shield, Bubbles, Animals) */
@@ -1040,6 +1041,7 @@ void hw_load_win_font(void) {
     set_bkg_data(80, 48, hud_font_tiles);
     VBK_REG = 0;
     SWITCH_ROM(prev);
+    g_win_font = 1;
 }
 
 void hw_load_fullscreen_screen(uint8_t scr_idx) {
@@ -1566,7 +1568,8 @@ void hw_load_act(uint8_t act_idx) {
     }
     card_title_out();
     hw_load_win_font();
-    set_bkg_palette(7, 1, pal_ram + 28);
+    hw_load_hud_tiles();                             /* the original HUD's glyphs over the font's slots 84.. */
+    hw_set_hud_palette(pal_ram[0]);                  /* [backdrop, black, yellow, white]: HUD + BG rings */
     hw_update_hud();
     WX_REG = 7;
     WY_REG = 128;
@@ -1596,14 +1599,14 @@ void hw_load_special_stage_vram(uint8_t ss_idx, int16_t *out_sx, int16_t *out_sy
         RGB8(24, 36, 148), RGB8(0, 108, 148),  RGB8(56, 228, 248), RGB8(252, 252, 252),
         /* BGP6: Chaos Emerald Prismatic Glow */
         RGB8(24, 36, 148), RGB8(88, 40, 220),  RGB8(176, 120, 252),RGB8(252, 252, 252),
-        /* BGP7: HUD Window */
-        RGB8(16, 32, 108), RGB8(228, 28, 24),  RGB8(252, 216, 0),  RGB8(252, 252, 252)
+        /* BGP7: HUD (the original HUD's colours on the stage backdrop) */
+        RGB8(24, 36, 148), RGB8(80, 80, 0),    RGB8(248, 248, 0),  RGB8(248, 248, 248)
     };
     SWITCH_ROM(8);
     d = g_special_stages[ss_idx % NUM_SPECIAL_STAGES];
-    /* Authentic `09 Sonic in Special Stage.asm` spawn mapping: 24px cell pitch (`$18`) minus `$14` (20-cell border)! */
-    *out_sx = (int16_t)(((((int16_t)(d.start_x / 24U) - 20) & 63) << 4) + 8);
-    *out_sy = (int16_t)(((((int16_t)(d.start_y / 24U) - 20) & 63) << 4) + 8);
+    /* `SS_StartLoc`: Sonic's start, in MD pixels (the special stage logic works in those) */
+    *out_sx = (int16_t)d.start_x;
+    *out_sy = (int16_t)d.start_y;
     hw_show_transition_card("SPECIAL STAGE", "CHAOS EMERALD", (uint8_t)(ss_idx + 1));
     SWITCH_ROM(SS_TILES_BANK);
     VBK_REG = 0;
@@ -1617,6 +1620,7 @@ void hw_load_special_stage_vram(uint8_t ss_idx, int16_t *out_sx, int16_t *out_sy
     vsync();
     reload_common_hud_and_sprites();
     hw_load_win_font();
+    hw_load_hud_tiles();
     vsync();
     set_bkg_palette(0, 8, ss_pals);
     g_sonic.invuln = 0;

@@ -56,6 +56,7 @@ void *safe_set_bytes(void *dst, uint8_t val, uint16_t n);
 #define SFX_SPIKES       0xA6
 #define SFX_PUSH         0xA7
 #define SFX_GOAL         0xA8
+#define SFX_SSITEM       0xA9   /* sfx_SSItem: UP / DOWN / R blocks */
 #define SFX_SPLASH       0xAA
 #define SFX_HITBOSS      0xAC
 #define SFX_BUBBLE       0xAD
@@ -111,7 +112,7 @@ void *safe_set_bytes(void *dst, uint8_t val, uint16_t n);
 #define SPR_TILE_RING        32   /* 32..35  (4 x 8x8 spinning ring frames 0..3) */
 #define BKG_RING_TILE_BASE   240  /* BG VBK=1 tiles 240..255 reserved for 16 ring-quadrant masks; art frame streams separately */
 #define SPR_TILE_MONITOR     36   /* 36..55  (5 x 16x16 2x2 monitors: +0 Ring, +4 Shoes, +8 Shield, +12 Invinc, +16 1UP) */
-#define SPR_TILE_SPRING      56   /* 56..63  (2 x 16x16 2x2 springs: +0 Vertical, +4 Horizontal) */
+#define SPR_TILE_SPRING      56   /* 56..63  (original art 2:1: +0..1 upright rest 16x8, +2..5 upright extended 16x16, +6..7 sideways 8x16) */
 #define SPR_TILE_SPIKES      64   /* 64..67  (1 x 16x16 2x2 3-spike steel cluster) */
 #define SPR_TILE_LAMP        68   /* 68..71  (1 x 16x16 2x2 checkered Starpost) */
 #define SPR_TILE_SHOT_ENERGY 72   /* 72..73  (2 x 8x8 Buzz Bomber / Crabmeat glowing shot) */
@@ -354,6 +355,9 @@ void hw_put_sprite16(int16_t sx, int16_t sy, uint8_t base_tile, uint8_t attr);
 void hw_put_sprite_cols2rows(int16_t sx, int16_t sy, uint8_t base_tile, uint8_t ncols, uint8_t attr);
 void hw_show_transition_card(const char *line1, const char *line2, uint8_t act_num);
 void hw_update_hud(void) BANKED;
+void hw_load_hud_tiles(void) BANKED;
+void hw_set_hud_palette(uint16_t backdrop) BANKED;
+extern uint8_t g_win_font;
 void hw_update_hud_deferred(void) BANKED;
 extern uint8_t g_hud_pend;
 /* Pending HUD tile rows (2 x 20) live in level-mode SRAM bank 1 at $B240..$B267 (free since the parallax plane

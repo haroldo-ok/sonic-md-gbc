@@ -52,11 +52,11 @@ def _num(tok):
 
 def parse(path):
     text = open(path, encoding="latin-1").read()
-    entries = re.findall(r"mappingsTableEntry\.w\s+(\w+)", text)
+    entries = re.findall(r"mappingsTableEntry\.w\s+\.?(\w+)", text)
     labels, cur = {}, None
     for line in text.splitlines():
         line = line.split(";")[0].rstrip()
-        m = re.match(r"^(\w+):\s*spriteHeader", line)
+        m = re.match(r"^\.?(\w+):\s*spriteHeader", line)
         if m:
             cur = m.group(1)
             labels[cur] = []

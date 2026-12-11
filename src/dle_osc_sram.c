@@ -377,101 +377,90 @@ void hw_fade_step(uint8_t step_idx) BANKED {
     set_bkg_palette(7, 1, faded);
 }
 
-/* Last `digits` decimal digits of `val`, zero padded (same output as the former %10 / /10 loop), using
-   subtraction instead of the software divide routines. */
-static void write_u16_digits(char *dst, uint16_t val, uint8_t digits) {
-    static const uint16_t pow10[5] = { 10000U, 1000U, 100U, 10U, 1U };
-    uint8_t i;
-    for (i = 0; i < 5U; i++) {
-        uint16_t p = pow10[i];
-        char c = '0';
-        while (val >= p) { val -= p; c++; }
-        if ((uint8_t)(5U - i) <= digits) dst[digits - (uint8_t)(5U - i)] = c;
-    }
-    for (i = 5; i < digits; i++) dst[digits - 1U - i] = '0';
+static uint8_t b127_ascii_tile(char c);
+
+/* The level HUD is the original one (`21 HUD.asm`): SCORE, TIME, RINGS labels and the lives box's SONIC x N, drawn
+   with glyphs from the original art (tools/hud_tiles.py) that replace the window font's slots 84.. during play.
+   Row 0: "SCORE" + 7-digit score, "SONIC x" + lives; row 1: "TIME m:ss", "RINGS" + 3-digit rings. Leading zeros
+   are blank, as `Hud_Score` / `Hud_Rings` / `Hud_Lives` write them. Palette 7 = [backdrop, black, yellow, white]. */
+#include "hud_tiles.h"
+
+uint8_t g_win_font = 1;                 /* 1: the window font is in VRAM, 0: the HUD glyphs are */
+
+void hw_load_hud_tiles(void) BANKED {
+    VBK_REG = 1;
+    set_bkg_data(HUD_TILE_BASE, HUD_NTILES, hud_glyph_tiles);
+    VBK_REG = 0;
+    g_win_font = 0;
 }
 
-static uint8_t b127_ascii_tile(char c);
-/* HUD fields without any software divide (the old `/ 60`, `% 60` and 32-bit `g_score / 10` plus a per-character
-   ASCII->tile lookup made a HUD refresh ~38k cycles, a dropped frame every second): time digits by repeated subtraction
-   of 3600 / 600 / 60 frames, score digits by subtracting powers of ten (32-bit only above 9,999). `zero` is the code of
-   the digit 0: '0' for the text rows, tile 84 for the level HUD tiles. Same text as before (the score field now also
-   shows scores above 655,350). Row 0 = "SCR 0000000 T 0:00  ", row 1 = "*000  @#03   EM 0:6 ". */
-static void hud_fields(uint8_t *r0, uint8_t *r1, uint8_t zero) {
+/* Palette 7 for the HUD and the BG rings: colour 0 = the level's backdrop (palette 0 colour 0, also behind the
+   rings), then the original ring / HUD colours. */
+void hw_set_hud_palette(uint16_t backdrop) BANKED {
+    uint16_t p[4];
+    p[0] = backdrop;
+    p[1] = RGB8(80, 80, 0);
+    p[2] = RGB8(248, 248, 0);
+    p[3] = RGB8(248, 248, 248);
+    set_bkg_palette(7, 1, p);
+}
+
+/* Digits of `v` into `dst[0..n-1]`, right aligned, leading zeros blank (the last digit always shown). No divide. */
+static void hud_digits(uint8_t *dst, uint16_t v, uint8_t n) {
+    static const uint16_t pow10[5] = { 10000U, 1000U, 100U, 10U, 1U };
+    uint8_t i, lead = 1;
+    for (i = (uint8_t)(5U - n); i < 5U; i++) {
+        uint16_t p = pow10[i];
+        uint8_t c = 0;
+        while (v >= p) { v -= p; c++; }
+        if (c || i == 4U) lead = 0;
+        *dst++ = lead ? HUD_BLANK : (uint8_t)(HUD_DIGIT0 + c);
+    }
+}
+
+/* HUD fields without any software divide (repeated subtraction; a HUD refresh with divides cost ~38k cycles). */
+static void hud_fields(uint8_t *r0, uint8_t *r1) {
     static const uint32_t pow10_hi[3] = { 1000000UL, 100000UL, 10000UL };
-    static const uint16_t pow10_lo[4] = { 1000U, 100U, 10U, 1U };
-    uint16_t f = g_level_frames, v;
-    uint8_t mins = 0, st = 0, so = 0, i, c;
+    uint16_t f = g_level_frames;
+    uint8_t mins = 0, st = 0, so = 0, i, lead = 1;
     uint32_t sc = g_score;
 
     while (f >= 3600U) { f -= 3600U; mins++; }
     while (f >= 600U) { f -= 600U; st++; }
     while (f >= 60U) { f -= 60U; so++; }
     while (mins >= 10U) mins -= 10U;
-    r0[14] = (uint8_t)(zero + mins);
-    r0[16] = (uint8_t)(zero + st);
-    r0[17] = (uint8_t)(zero + so);
+    r1[5] = (uint8_t)(HUD_DIGIT0 + mins);
+    r1[7] = (uint8_t)(HUD_DIGIT0 + st);
+    r1[8] = (uint8_t)(HUD_DIGIT0 + so);
 
     if (sc > 9999999UL) sc = 9999999UL;
-    for (i = 0; i < 3U; i++) {
+    for (i = 0; i < 3U; i++) {                       /* the top 3 digits (32-bit), then 4 with 16-bit maths */
         uint32_t p = pow10_hi[i];
-        c = zero;
+        uint8_t c = 0;
         while (sc >= p) { sc -= p; c++; }
-        r0[4U + i] = c;
+        if (c) lead = 0;
+        r0[5U + i] = lead ? HUD_BLANK : (uint8_t)(HUD_DIGIT0 + c);
     }
-    v = (uint16_t)sc;
-    for (i = 0; i < 4U; i++) {
-        uint16_t p = pow10_lo[i];
-        c = zero;
-        while (v >= p) { v -= p; c++; }
-        r0[7U + i] = c;
+    hud_digits(r0 + 8, (uint16_t)sc, 4);
+    if (!lead) {                                     /* a non-zero top part: the low 4 digits keep their zeros */
+        for (i = 8; i < 12U; i++) if (r0[i] == HUD_BLANK) r0[i] = HUD_DIGIT0;
     }
-
-    v = g_rings > 999 ? 999 : g_rings;
-    for (i = 1; i < 4U; i++) {
-        uint16_t p = pow10_lo[i];
-        c = zero;
-        while (v >= p) { v -= p; c++; }
-        r1[i] = c;
-    }
-    c = g_lives > 99 ? 99 : g_lives;
-    r1[8] = zero;
-    while (c >= 10U) { c -= 10U; r1[8]++; }
-    r1[9] = (uint8_t)(zero + c);
-    {
-        uint8_t em_cnt = 0, b, e = g_emeralds;
-        for (b = 0; b < 6; b++, e >>= 1) em_cnt += (uint8_t)(e & 1U);
-        r1[16] = (uint8_t)(zero + em_cnt);
-    }
+    hud_digits(r1 + 16, g_rings > 999 ? 999 : g_rings, 3);
+    hud_digits(r0 + 18, g_lives > 99 ? 99 : g_lives, 2);
 }
 
-static void hud_build(char *row0, char *row1) {
-    memcpy(row0, "SCR 0000000 T 0:00  ", 20);
-    row0[20] = '\0';
-    memcpy(row1, "*000  @#03   EM 0:6 ", 20);
-    row1[20] = '\0';
-    hud_fields((uint8_t *)row0, (uint8_t *)row1, (uint8_t)'0');
-}
-
+/* Immediate HUD redraw (after a card / on entering a stage): build the rows and write them now. */
 void hw_update_hud(void) BANKED {
-    char row0[21];
-    char row1[21];
-    hud_build(row0, row1);
-    hw_print_win(0, 0, row0);
-    hw_print_win(0, 1, row1);
+    hw_update_hud_deferred();
+    hud_flush_pending();
 }
 
-/* Level-mode HUD refresh: same two 20-cell window rows, but written as tiles now and copied to VRAM at the start of
-   the next VBlank by `flush_vblank_hdma()` (no per-byte STAT stalls mid-frame). Any other window write flushes a
-   pending HUD first, so the order of window writes is unchanged. The templates are the `b127_ascii_tile` codes of
-   the two text rows above. */
+/* Level-mode HUD refresh: two 20-cell window rows written as tiles, copied to VRAM at the start of the next VBlank
+   by `flush_vblank_hdma()` (no per-byte STAT stalls mid-frame). Any other window write flushes a pending HUD
+   first, so the order of window writes is unchanged. */
 void hw_update_hud_deferred(void) BANKED {
-    static const uint8_t k_hud_tiles[40] = {
-        114, 98, 113, 80, 84, 84, 84, 84, 84, 84, 84, 80, 115, 80, 84, 120, 84, 84, 80, 80,
-        121, 84, 84, 84, 80, 80, 122, 123, 84, 84, 80, 80, 80, 100, 108, 80, 84, 120, 90, 80,
-    };
-    memcpy(g_hud_pend_t, k_hud_tiles, 40);
-    hud_fields(g_hud_pend_t, g_hud_pend_t + 20, 84U);
+    memcpy(g_hud_pend_t, hud_rows_tmpl, 40);
+    hud_fields(g_hud_pend_t, g_hud_pend_t + 20);
     g_hud_pend = 1;
 }
 
@@ -690,6 +679,10 @@ void print_win_ram_b127(uint8_t x, uint8_t y, const char *ram_str) BANKED {
     uint8_t row_t[20], row_a[20];
     uint8_t n = 0;
     if (g_hud_pend) hud_flush_pending();
+    if (!g_win_font) {                          /* text (pause, debug, cards, menus) needs the font, not the HUD glyphs */
+        hw_load_win_font();
+        hw_fill_win_rect(0, 0, 20, 2, 80);      /* the HUD rows' codes mean nothing in the font: blank them */
+    }
     while (ram_str[n] != '\0' && (uint8_t)(x + n) < 20U) {
         row_t[n] = b127_ascii_tile(ram_str[n]);
         row_a[n] = 0x08U | 7U;

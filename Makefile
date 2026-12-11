@@ -28,7 +28,7 @@ assets:
 	$(PYTHON) tools/title_screen.py
 	$(PYTHON) tools/sfx_gbc.py
 
-$(OBJ_DIR)/src_%.o: src/%.c src/engine.h src/props_common.h src/zp_common.h generated/assets.h generated/supplement.h generated/ghz_props.h generated/ghz_pals.h generated/zp_mz.h generated/zp_syz.h generated/zp_slz.h generated/zp_lz.h generated/zp_sbz.h generated/zp_pals.h generated/decor.h generated/title_data.h src/title_isr.h src/sfx_player.h generated/sfx_gb.h generated/zp_mz_swing.h src/badniks.h src/solid_s1.h generated/eggman_cells.h generated/cards_data.h generated/see_bake.h generated/stp_card.h
+$(OBJ_DIR)/src_%.o: src/%.c src/engine.h src/props_common.h src/zp_common.h generated/assets.h generated/supplement.h generated/ghz_props.h generated/ghz_pals.h generated/zp_mz.h generated/zp_syz.h generated/zp_slz.h generated/zp_lz.h generated/zp_sbz.h generated/zp_pals.h generated/decor.h generated/title_data.h src/title_isr.h src/sfx_player.h generated/sfx_gb.h generated/zp_mz_swing.h src/badniks.h src/solid_s1.h generated/eggman_cells.h generated/cards_data.h generated/see_bake.h generated/stp_card.h generated/ss_tiles.h generated/hud_tiles.h
 	@mkdir -p $(OBJ_DIR)
 	@if [ -d "$(CURDIR)/tools/gbdk" ]; then chmod -R +x "$(CURDIR)/tools/gbdk"; fi
 	$(LCC) $(CFLAGS) -c -o $@ $<

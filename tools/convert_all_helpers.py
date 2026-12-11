@@ -256,9 +256,7 @@ def build_ring_background_tiles(common_sprites: bytes) -> bytes:
         return arr
 
     frames = [decode_2bpp(common_sprites[frame * 16:(frame + 1) * 16]) for frame in range(4)]
-    # Palette 3 keeps color zero equal to the zone sky and provides warm orange/gold
-    # shades at indices 1 and 3; fold the source mid-gold shade into bright gold.
-    frames = [np.where(ring == 2, 3, ring).astype(np.uint8) for ring in frames]
+    # Palette 7 = [backdrop, dark edge, yellow, white]: the same colour indices as the ring sprite (OBJ palette 2).
     out: list[bytes] = []
     for ring in frames:
         for mask in range(16):
@@ -723,26 +721,49 @@ def build_common_and_zone_sprites(s1: S1DisasmROM) -> tuple[bytes, dict[str, byt
         return slice_col_major_tiles(gbc_v), slice_col_major_tiles(gbc_h)
 
     def build_crisp_spring_tiles() -> tuple[list[bytes], list[bytes]]:
-        """Draw a legible 16x16 spring at the forced half-size: red head, visible silver coil, steel foot."""
-        v = np.zeros((16, 16), dtype=np.uint8)
-        # Red spring head, dark outline, and a bright button/highlight.
-        v[1:5, 1:15] = 1
-        v[2:4, 2:14] = 2
-        v[2:3, 5:11] = 3
-        v[4, 3:13] = 2
-        # Clearly separated zig-zag coil (white steel alternating with dark outline).
-        for y, xa, xb in ((5, 6, 10), (6, 5, 7), (6, 9, 11), (7, 4, 6),
-                          (7, 10, 12), (8, 5, 7), (8, 9, 11), (9, 6, 10),
-                          (10, 5, 7), (10, 9, 11), (11, 4, 12)):
-            v[y, xa:xb] = 1 if y in (5, 7, 9, 11) else 3
-        # Heavy steel foot with two dark slots.
-        v[12:15, 1:15] = 1
-        v[13:14, 2:14] = 3
-        v[13, 4:6] = 1
-        v[13, 10:12] = 1
-        v[14, 3:13] = 2
-        h = np.rot90(v, 3).copy()  # head faces right; runtime X-flip handles left-facing springs.
-        return slice_col_major_tiles(v), slice_col_major_tiles(h)
+        """Springs from the original art and `Map_Spring`, 2:1 (`41 Springs.asm`). Upright springs use
+        `Spring Horizontal.nem` (`ArtTile_Spring_Horizontal`), sideways ones `Spring Vertical.nem`.
+          56..57: upright, at rest (`.spg_Up`, 32x16 -> 16x8: red pad over the squashed coil)
+          58..61: upright, extended (`.spg_UpExt`, 32x32 -> 16x16, column-major: pad + coil top / coil + base)
+          62..63: sideways, at rest (`.spg_Left`, 16x32 -> 8x16, top / bottom; the art faces right)
+        Colours by `Pal_Sonic` index (the yellow spring is the same art in line 1): 12 / 13 red / yellow -> 2, 14
+        darkest shade and 1 / 9 black, dark grey -> 1, 6 / 7 / 8 / 10 white, greys, highlight -> 3."""
+        cls = {1: 1, 9: 1, 14: 1, 12: 2, 13: 2, 11: 2, 6: 3, 7: 3, 8: 3, 10: 3}
+        frames = s1.parse_sprite_mapping_table(s1.sym("Map_Spring"), 6)
+
+        def canvas(art: str, frame: int) -> np.ndarray:
+            raw = get_art_bytes(art)
+            tdict = {ti: decode_4bpp_tile(raw[ti * 32:(ti + 1) * 32]) for ti in range(len(raw) // 32)}
+            c = np.zeros((64, 64), dtype=np.uint8)
+            for p in reversed(frames[frame]):
+                for cx in range(p.width):
+                    for cy in range(p.height):
+                        m4 = tdict.get(p.tile + cx * p.height + cy)
+                        if m4 is None:
+                            continue
+                        x0, y0 = 32 + p.x + cx * 8, 32 + p.y + cy * 8
+                        m = m4 > 0
+                        c[y0:y0 + 8, x0:x0 + 8][m] = m4[m]
+            return c
+
+        def half(c: np.ndarray, x0: int, y0: int, w: int, h: int) -> np.ndarray:
+            out = np.zeros((h, w), dtype=np.uint8)
+            for oy in range(h):
+                for ox in range(w):
+                    cell = c[32 + y0 + oy * 2:32 + y0 + oy * 2 + 2, 32 + x0 + ox * 2:32 + x0 + ox * 2 + 2]
+                    vals = [cls.get(int(v), 3) for v in cell.reshape(-1) if v]
+                    if vals:
+                        out[oy, ox] = max(set(vals), key=lambda v: (vals.count(v), v == 2))
+            return out
+
+        up = half(canvas("Spring Horizontal.nem", 0), -16, -8, 16, 8)
+        ext = half(canvas("Spring Horizontal.nem", 2), -16, -24, 16, 16)
+        side = half(canvas("Spring Vertical.nem", 3), -8, -16, 8, 16)
+        v = [encode_2bpp_tile(up[:, 0:8]), encode_2bpp_tile(up[:, 8:16])]
+        v += slice_col_major_tiles(ext)
+        h = [encode_2bpp_tile(side[0:8, :]), encode_2bpp_tile(side[8:16, :])]
+        assert len(v) == 6 and len(h) == 2
+        return v, h
 
     def build_marble_glass_platform() -> list[bytes]:
         """A clean single glass-block/platform cell for MZ's 16x16 object renderer."""
@@ -920,7 +941,7 @@ def build_common_and_zone_sprites(s1: S1DisasmROM) -> tuple[bytes, dict[str, byt
     # `Map_Monitor` frame IDs include three static frames first; use the authentic icon frame for each subtype.
     for mf in (8, 5, 6, 7, 4):
         common.extend(render_mapped_sprite_2bpp("Monitors.nem", "Map_Monitor", [mf], 16, 16, align_bottom=True))
-    # 56..63: Purpose-built crisp half-scale springs with readable coil/base details.
+    # 56..63: springs from the original art: upright rest 56..57, upright extended 58..61, sideways 62..63
     spr_v4, spr_h4 = build_crisp_spring_tiles()
     common.extend(spr_v4)
     common.extend(spr_h4)

@@ -300,8 +300,9 @@ def test_full_end_to_end_boot_gameplay_all_zones_special_stages_and_audio() -> N
         pb.memory[0xFF4F] = 1
         ring_attrs = [pb.memory[0x9800 + i] for i in ring_cells]
         pb.memory[0xFF4F] = old_vbk
-        ring_palette_cells = sum((attr & 0x0F) == 0x0B for attr in ring_attrs)
-        assert ring_palette_cells >= 2, f"Stage rings lack sky-matched palette 3: {ring_attrs}"
+        # bank 1 + palette 7 (the level backdrop + the original ring colours, shared with the HUD)
+        ring_palette_cells = sum((attr & 0x0F) == 0x0F for attr in ring_attrs)
+        assert ring_palette_cells >= 2, f"Stage rings lack the ring palette 7: {ring_attrs}"
         ring_oam_sprites = sum(32 <= pb.memory[0xFE02 + i * 4] <= 35 for i in range(40))
         assert ring_oam_sprites == 0, f"Stage rings still consume OAM sprites: {ring_oam_sprites}"
         ghz_start_shot = pb.screen.image.copy()
@@ -895,7 +896,9 @@ def test_start_of_game_level_select_and_end_of_level_goalpost_clear():
             if read_i16(pb, sym_cam_x) >= 9280 and read_i16(pb, sym_cam_y) >= 1020:
                 break
             pb.tick()
-            analyze_frame(pb.screen.ndarray[:, :, :3], "Cam_Settle_GHZ1_Goal")
+            # right after the teleport the view is sky until it redraws: sky + the HUD (backdrop, black, yellow,
+            # white) = 4 colours, which is not a blank screen
+            analyze_frame(pb.screen.ndarray[:, :, :3], "Cam_Settle_GHZ1_Goal", min_uniq=4)
         assert read_i16(pb, sym_cam_x) >= 9280, f"Camera X did not reach GHZ1 Goal Post: {read_i16(pb, sym_cam_x)}"
         for _ in range(10):
             pb.tick()
@@ -1301,12 +1304,12 @@ def test_live_ingame_sprites_enemies_shots_monitors_springs_boss_and_props():
             (0x26, 0,    -56, 4),  # Shield Monitor (tiles 44..47)
             (0x26, 52,   -56, 5),  # Invincibility Monitor (tiles 48..51)
             (0x26, 104,  -56, 2),  # 1-UP Sonic Monitor (tiles 52..55)
-            (0x41, -12,  0,   0x00),  # Vertical Spring standing right on GHZ grass (tiles 56..59)!
-            (0x41, 44,   0,   0x10),  # Horizontal Spring on GHZ grass (tiles 60..63)!
+            (0x41, -12,  0,   0x00),  # Upright Spring at rest on GHZ grass (tiles 56..57)
+            (0x41, 44,   0,   0x10),  # Sideways Spring on GHZ grass (tiles 62..63)
             (0x36, 98,   0,   0x00),  # Steel Spikes standing right on GHZ grass (tiles 64..67)!
         ])
         tiles_b0 = {t for (_, _, t, a) in oam1 if (a & 0x08) == 0}
-        for req_t in (36, 40, 44, 48, 52, 56, 60, 64):
+        for req_t in (36, 40, 44, 48, 52, 56, 62, 64):
             assert req_t in tiles_b0, f"Common sprite tile {req_t} missing from live OAM Bank 0: {sorted(tiles_b0)}"
         panels.append(("01. MONITORS + V/H SPRINGS + SPIKES", im1))
 
@@ -1863,3 +1866,89 @@ def test_title_screen_start_and_cheat_codes() -> None:
         assert not (seen & badniks), f"No Enemies cheat: badniks spawned {sorted(hex(x) for x in seen & badniks)}"
         assert 0x1C not in seen, "GHZ bridge stumps should be baked into the background, not spawned as objects"
         assert pb.memory[sym_mode] == 3, "Sonic should still be playing GHZ1 (invincible, no enemies)"
+
+
+def test_special_stage_physics_items_and_exit() -> None:
+    """Object 09 port: Sonic falls onto the maze and collects rings while walking; an emerald under him plays
+    its sparkle, spins the stage out, fades to white and shows the results, then the next act starts."""
+    syms = load_noi_symbols(ROM_PATH.replace(".gbc", ".noi"))
+    pb = PyBoy(ROM_PATH, window="null", sound_emulated=False)
+    try:
+        def i16hi(a):
+            v = read_u16(pb, a + 2)
+            return v - 0x10000 if v & 0x8000 else v
+        for _ in range(400):
+            pb.tick(1, False, False)
+        pb.memory[syms["_g_cur_ss"]] = 0
+        pb.memory[syms["_g_emeralds"]] = 0
+        pb.memory[syms["_g_next_mode"]] = 5
+        pb.memory[syms["_g_mode_init_done"]] = 0
+        for _ in range(150):
+            pb.tick(1, False, False)
+        assert pb.memory[syms["_g_game_mode"]] == 5
+        pb.button_press("right")
+        for _ in range(300):
+            pb.tick(1, False, False)
+        pb.button_release("right")
+        assert pb.memory[syms["_g_rings"]] > 0, "no ring collected in stage 1"
+        x, y = i16hi(syms["_s_ss_x"]), i16hi(syms["_s_ss_y"])
+        assert 736 < x < 736 + 64 * 24 and 688 < y < 688 + 64 * 24, f"Sonic left the maze: {x}, {y}"
+        r, c = (y + 80) // 24 - 0x20, (x + 32) // 24 - 0x20
+        pb.memory[syms["_s_ss_ram"] + r * 64 + c] = 0x3B          # a Chaos Emerald on Sonic
+        for _ in range(10):
+            pb.tick(1, False, False)
+        assert pb.memory[syms["_g_ss_got_emerald"]] == 1 and pb.memory[syms["_g_emeralds"]] & 1
+        seen = set()
+        for _ in range(700):
+            pb.tick(1, False, False)
+            seen.add((pb.memory[syms["_g_game_mode"]], pb.memory[syms["_s_ss_exit"]]))
+        assert (5, 1) in seen and (5, 2) in seen, f"no spin-up / white fade: {seen}"
+        assert any(m == 10 for m, _ in seen), "no results screen"
+        assert pb.memory[syms["_g_game_mode"]] == 3, "the next act did not start"
+    finally:
+        pb.stop()
+
+
+def test_pause_freezes_objects_and_keeps_hud() -> None:
+    """START pauses every object (`PauseGame`), not only Sonic: a Moto Bug in view keeps its position for 120 paused
+    frames and the play area does not change; after unpausing it moves again and the HUD glyphs are back."""
+    syms = load_noi_symbols(ROM_PATH.replace(".gbc", ".noi"))
+    pb = PyBoy(ROM_PATH, window="null", sound_emulated=False)
+    m = pb.memory
+
+    def objs():
+        out = []
+        for i in range(24):
+            o = syms["_g_objs"] + i * 20
+            if m[o]:
+                out.append((m[o + 1], read_u16(pb, o + 5), read_u16(pb, o + 7)))
+        return out
+
+    try:
+        for _ in range(400):
+            pb.tick(1, False, False)
+        m[syms["_g_cur_act"]] = 0
+        m[syms["_g_next_mode"]] = 3
+        m[syms["_g_mode_init_done"]] = 0
+        for _ in range(450):
+            pb.tick(1, False, False)
+        pb.button_press("right")
+        for _ in range(1500):
+            pb.tick(1, False, False)
+            cx = read_u16(pb, syms["_g_cam_x"])
+            if any(i == 0x40 and cx < x < cx + 300 for i, x, _ in objs()):
+                break
+        pb.button_release("right")
+        assert any(i == 0x40 for i, _, _ in objs()), "no Moto Bug reached"
+        tap_button(pb, "start", hold_frames=2, release_frames=10, check_ctx="Pause")
+        assert m[syms["_g_paused"]] == 1
+        before, im0 = objs(), np.array(pb.screen.ndarray[:128, :, :3])
+        for _ in range(120):
+            pb.tick()
+        assert objs() == before, "objects moved while paused"
+        assert (np.array(pb.screen.ndarray[:128, :, :3]) == im0).all(), "the play area changed while paused"
+        tap_button(pb, "start", hold_frames=2, release_frames=30, check_ctx="Unpause")
+        assert m[syms["_g_paused"]] == 0 and m[syms["_g_win_font"]] == 0, "HUD glyphs not restored"
+        assert objs() != before, "objects did not resume"
+    finally:
+        pb.stop()

@@ -65,12 +65,25 @@ static const char *const s_cred_jp_name[9] = {
 };
 
 /* Live 4KB internal WRAM copy of active `64x64` Special Stage Maze (`l__DATA = 0x1ACD < 0x1F60`, 1.1KB stack free!) */
-static uint8_t s_ss_ram[4096];
-static int16_t s_ss_px = 0;
+uint8_t s_ss_ram[4096];
+static int16_t s_ss_px = 0;          /* renderer origin: Sonic's position in layout cells (8.8) */
 static int16_t s_ss_py = 0;
-static int16_t s_ss_vx = 0;
+static int16_t s_ss_vx = 0;          /* obVelX / obVelY (8.8) */
 static int16_t s_ss_vy = 0;
-static int16_t s_ss_rot_spd = 56;
+static int16_t s_ss_rot_spd = 0x40;  /* v_ssrotate (added to the 16-bit angle each frame) */
+
+/* `09 Sonic in Special Stage.asm` state: position in MD pixels (16.16, obX / obY), ground speed, modes */
+int32_t s_ss_x, s_ss_y;
+static int16_t s_ss_inertia;
+static uint8_t s_ss_air;             /* status_in_air */
+uint8_t s_ss_exit;            /* 0 = playing, 1 = spinning up (`SonicSS_ExitStage`), 2 = white fade */
+static uint8_t s_ss_touch_id;        /* sonss_touchedblock_id */
+static uint8_t s_ss_touch_r, s_ss_touch_c;  /* its padded layout row / column (layout + $20) */
+static uint8_t s_ss_to_ud, s_ss_to_r;       /* UP/DOWN and R timeouts */
+static uint8_t s_ss_ghost;           /* sonss_ghoststate */
+typedef struct { uint8_t id, delay, frame, keep; uint16_t idx; } SsAni;   /* v_ss_animations slot */
+#define SS_NANI 8
+static SsAni s_ss_ani[SS_NANI];
 
 static const char *const s_ls_names[23] = {
     "GREEN HILL 1", "GREEN HILL 2", "GREEN HILL 3",
@@ -185,56 +198,74 @@ static uint8_t ss_is_solid(uint8_t c) {
     return (c >= 0x01 && c <= 0x28) || (c >= 0x29 && c <= 0x30) || (c >= 0x41 && c <= 0x4B);
 }
 
-/* Zero-branch `76`-entry LUTs replacing `640` function calls per frame in `ss_render_rotating_viewport`! */
-static const uint8_t s_ss_tile_lut[76] = {
-    SS_TILE_BG,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_WALL+0, SS_TILE_WALL+1, SS_TILE_WALL+2, SS_TILE_WALL+3,
-    SS_TILE_RING,   SS_TILE_WALL,   SS_TILE_GOAL,   SS_TILE_EMERALD, /* 0x25..0x28 */
-    SS_TILE_UPDOWN, SS_TILE_UPDOWN, SS_TILE_RBLOCK, SS_TILE_WALL,    /* 0x29..0x2C */
-    SS_TILE_GLASS,  SS_TILE_GLASS,  SS_TILE_GLASS,  SS_TILE_GLASS,   /* 0x2D..0x30 */
-    SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL,
-    SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL,
-    SS_TILE_RING,                                                    /* 0x3A */
-    SS_TILE_EMERALD, SS_TILE_EMERALD, SS_TILE_EMERALD,               /* 0x3B..0x3D */
-    SS_TILE_EMERALD, SS_TILE_EMERALD, SS_TILE_EMERALD,               /* 0x3E..0x40 */
-    SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL,
-    SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL, SS_TILE_WALL
-};
+/* block id -> tile / palette, from the original art (tools/ss_tiles.py) */
+#include "ss_tiles.h"
+/* The renderer's block id -> tile / attribute tables change with `SS_AnimateBlocks`, so they live in RAM. WRAM is
+   full: they borrow the level's object table, unused in the special stage (the next act re-creates it). */
+#define s_ss_tile_lut ((uint8_t *)(void *)g_objs)
+#define s_ss_pal_lut (s_ss_tile_lut + 0x50)
 
-static const uint8_t s_ss_pal_lut[76] = {
-    0,
-    1,2,1,2, 1,2,1,2, 1,2,1,2, 1,2,1,2, 1,2,1,2, 1,2,1,2, 1,2,1,2, 1,2,1,2, 1,2,1,2,
-    3, 2, 4, 2, /* 0x25..0x28 */
-    4, 4, 5, 2, /* 0x29..0x2C */
-    5, 5, 5, 5, /* 0x2D..0x30 */
-    1,2,1,2,1,2,1,2,1,
-    3,          /* 0x3A */
-    6,6,6,6,6,6,/* 0x3B..0x40 */
-    1,2,1,2,1,2,1,2,1,2,1
-};
+/* `SS_AnimateBlocks` timers / frames: rings (8 frames, 4), 2-frame blocks (8, 2), glass (5, 4), wall blink (8, 8) */
+#define s_ssa_time (s_ss_tile_lut + 0xA0)          /* also in the borrowed object table */
+#define s_ssa_frame (s_ss_tile_lut + 0xA4)
+#define s_ssa_wall (s_ss_tile_lut[0xA8])
+static const uint8_t s_ssa_delay[4] = { 7, 7, 4, 7 };
+static const uint8_t s_ssa_mask[4] = { 3, 1, 3, 7 };
+/* `Map_SS_Glass` frames 0..3 = none, X, XY, Y flip: the CGB attribute flip bits */
+static const uint8_t s_ssa_glass_flip[4] = { 0x00, 0x20, 0x60, 0x40 };
+/* `SS_Wall_Palettes_VRAM` (sswallpal): walls 1..8 of each colour, 1 = shown in the previous colour's line */
+static const uint8_t s_ssa_blink[16] = { 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1 };
+
+static void ss_animate_blocks(void) {
+    uint8_t i, k, f;
+    /* rotate the square walls: frame (angle / 4) & 15 of `Map_SSWalls` */
+    f = (uint8_t)(((uint8_t)(g_ss_rot_angle >> 8) >> 2) & 15U);
+    if (f != s_ssa_wall) {
+        uint8_t t = ss_wall_tiles[f];
+        s_ssa_wall = f;
+        for (i = 1; i <= 0x24U; i++) s_ss_tile_lut[i] = t;
+    }
+    for (k = 0; k < 4; k++) {
+        if (s_ssa_time[k]--) continue;
+        s_ssa_time[k] = s_ssa_delay[k];
+        if (k == 3) s_ssa_frame[3] = (uint8_t)((s_ssa_frame[3] - 1U) & 7U);   /* the blink runs backwards */
+        else s_ssa_frame[k] = (uint8_t)((s_ssa_frame[k] + 1U) & s_ssa_mask[k]);
+        f = s_ssa_frame[k];
+        if (k == 0) {
+            s_ss_tile_lut[0x3A] = ss_ring_tiles[f];
+        } else if (k == 1) {
+            for (i = 0; i < SS_NALT2; i++) {
+                uint8_t id = ss_alt_ids[i];
+                s_ss_tile_lut[id] = f ? ss_alt_tiles[i] : ss_tile_of[id];
+                s_ss_pal_lut[id] = f ? ss_alt_pals[i] : ss_pal_of[id];
+            }
+        } else if (k == 2) {
+            for (i = 0x2D; i <= 0x30U; i++) s_ss_pal_lut[i] = (uint8_t)(ss_pal_of[i] | s_ssa_glass_flip[f]);
+        } else {
+            uint8_t c, j, id = 2;
+            for (c = 0; c < 4; c++, id++) {           /* wall 0 of each colour never blinks */
+                for (j = 0; j < 8; j++, id++)
+                    s_ss_pal_lut[id] = s_ssa_blink[f + j] ? (uint8_t)((c - 1U) & 3U) : c;
+            }
+        }
+    }
+}
 
 extern const uint8_t *g_ss_dma_ptr;
-static uint8_t *s_ss_rows[64];
 static uint8_t s_ss_dma_raw[1040];
 
 static uint8_t s_ss_field = 0;
 
 static void ss_render_rotating_viewport_field(uint8_t par) {
-    uint8_t rot_b = (uint8_t)(g_ss_rot_angle >> 8);
+    uint8_t rot_b = (uint8_t)((g_ss_rot_angle >> 8) & 0xFCU);       /* `andi.b #$FC` as SS_ShowLayout */
     int16_t cos_a = hw_cos(rot_b);
     int16_t sin_a = hw_sin(rot_b);
     uint16_t step_ru = (uint16_t)(sin_a << 2);
     uint16_t step_rv = (uint16_t)(cos_a << 2);
-    uint16_t row_u = (uint16_t)((s_ss_px << 4) - (cos_a << 3) - (cos_a << 1) - (sin_a << 3) + sin_a * par);
-    uint16_t row_v = (uint16_t)((s_ss_py << 4) + (sin_a << 3) + (sin_a << 1) - (cos_a << 3) + cos_a * par);
+    /* tile (tx, ty) samples the layout at Sonic + R(-angle) * (tx - 9.5, ty - 7.5) cells: the maze turns
+       around Sonic at the screen centre (80, 64), one 24 px block per 8 px tile */
+    uint16_t row_u = (uint16_t)(s_ss_px - (cos_a << 3) - (cos_a << 1) - (sin_a << 3) + ((cos_a + sin_a) >> 1) + sin_a * par);
+    uint16_t row_v = (uint16_t)(s_ss_py + (sin_a << 3) + (sin_a << 1) - (cos_a << 3) + ((cos_a - sin_a) >> 1) + cos_a * par);
     uint8_t *base_t = (uint8_t *)(((uint16_t)s_ss_dma_raw + 15U) & 0xFFF0U);
     uint8_t *pt = base_t + ((uint16_t)par << 5);
     uint8_t *pa = pt + 512U;
@@ -271,6 +302,337 @@ static void ss_render_rotating_viewport_field(uint8_t par) {
 static void ss_render_rotating_viewport(void) {
     s_ss_field = (s_ss_field + 1U) & 3U;
     ss_render_rotating_viewport_field(s_ss_field);
+}
+
+/* ============================================================================================
+ * SPECIAL STAGE SONIC (`09 Sonic in Special Stage.asm`), in MD pixels: blocks are 24 px, the layout sits at
+ * padded row / column $20 (`v_sslayout_base`), Sonic's box covers the 2x2 blocks around (x + 20, y + 68) / 24.
+ * ============================================================================================ */
+#define SS_ACCEL    0x0C
+#define SS_DECEL    0x40
+#define SS_MAXSPD   0x800
+#define SS_JUMP     0x680
+#define SS_GRAVITY  0x2A
+#define SS_TIMEOUT  30
+
+static uint8_t ss_cell_rc(uint8_t r, uint8_t c) {       /* padded row / column -> block id (padding = 0) */
+    r -= 0x20U;
+    c -= 0x20U;
+    if (r > 63U || c > 63U) return 0;
+    return s_ss_ram[((uint16_t)r << 6) | c];
+}
+
+static void ss_set_rc(uint8_t r, uint8_t c, uint8_t id) {
+    r -= 0x20U;
+    c -= 0x20U;
+    if (r <= 63U && c <= 63U) s_ss_ram[((uint16_t)r << 6) | c] = id;
+}
+
+/* `SonicSS_FindWall_CheckType`: solid unless blank, 1-Up, or $3A..$4A (rings, emeralds, ghosts) */
+/* v / 24 for 0 <= v < 4096 without a division (the SM83 has none): (v / 8) / 3 from a table */
+static const uint8_t s_ss_div3[512] = {
+#define D3(n) (n) / 3, (n + 1) / 3, (n + 2) / 3, (n + 3) / 3, (n + 4) / 3, (n + 5) / 3, (n + 6) / 3, (n + 7) / 3
+#define D3x8(n) D3(n), D3(n + 8), D3(n + 16), D3(n + 24), D3(n + 32), D3(n + 40), D3(n + 48), D3(n + 56)
+    D3x8(0), D3x8(64), D3x8(128), D3x8(192), D3x8(256), D3x8(320), D3x8(384), D3x8(448)
+#undef D3x8
+#undef D3
+};
+#define SS_DIV24(v) (s_ss_div3[((uint16_t)(v) >> 3) & 511U])
+/* remainder (0..23) of a block -> its 8.8 fraction of a layout cell */
+static const uint8_t s_ss_frac24[24] = {
+    0, 10, 21, 32, 42, 53, 64, 74, 85, 96, 106, 117, 128, 138, 149, 160, 170, 181, 192, 202, 213, 224, 234, 245
+};
+/* MD pixel coordinate -> renderer origin in layout cells (8.8); block c spans (c + 32) * 24 - 32 .. + 24 */
+static int16_t ss_cells(int16_t px, uint8_t org) {
+    uint8_t b;
+    if (px < 16) px = 16;
+    b = SS_DIV24(px - 16);
+    return (int16_t)((((int16_t)b - org) << 8) | s_ss_frac24[(uint8_t)(px - 16 - (int16_t)b * 24)]);
+}
+#define SS_HI(v) ((int16_t)((v) >> 16))
+
+static uint8_t ss_solid(uint8_t id) {
+    return (uint8_t)(id && id != 0x28U && (id < 0x3AU || id >= 0x4BU));
+}
+
+/* `SonicSS_FindWall`: any of the 4 blocks around (x, y) solid? Remembers the last one (touched block). */
+static uint8_t ss_find_wall(int16_t y, int16_t x) {
+    uint8_t r = SS_DIV24(y + 68);
+    uint8_t c = SS_DIV24(x + 20);
+    uint8_t hit = 0, i, id;
+    for (i = 0; i < 4; i++) {
+        uint8_t rr = (uint8_t)(r + (i >> 1)), cc = (uint8_t)(c + (i & 1));
+        id = ss_cell_rc(rr, cc);
+        if (ss_solid(id)) {
+            s_ss_touch_id = id;
+            s_ss_touch_r = rr;
+            s_ss_touch_c = cc;
+            hit = 1;
+        }
+    }
+    return hit;
+}
+
+/* `CalcAngle` (0 = +x, $40 = +y) from a 33-entry atan table per octant */
+static const uint8_t s_ss_atan[33] = {
+    0, 1, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18,
+    19, 20, 21, 22, 23, 24, 25, 25, 26, 27, 28, 29, 29, 30, 31, 31, 32
+};
+static uint8_t ss_angle(int16_t dx, int16_t dy) {
+    uint16_t ax = (uint16_t)(dx < 0 ? -dx : dx), ay = (uint16_t)(dy < 0 ? -dy : dy);
+    uint8_t a;
+    if (ax == 0 && ay == 0) return 0x40;
+    if (ax >= ay) a = s_ss_atan[(uint8_t)(((uint32_t)ay << 5) / ax)];
+    else a = (uint8_t)(0x40 - s_ss_atan[(uint8_t)(((uint32_t)ax << 5) / ay)]);
+    if (dx < 0) a = (uint8_t)(0x80 - a);
+    if (dy < 0) a = (uint8_t)(0 - a);
+    return a;
+}
+
+/* `SS_FindFreeAnimationSlot` + script start; with no slot free the block is just cleared / kept */
+static void ss_ani_start(uint8_t kind, uint8_t r, uint8_t c, uint8_t keep) {
+    uint8_t i;
+    for (i = 0; i < SS_NANI; i++) {
+        if (s_ss_ani[i].id == 0) {
+            s_ss_ani[i].id = kind;
+            s_ss_ani[i].delay = 0;
+            s_ss_ani[i].frame = 0;
+            s_ss_ani[i].keep = keep;
+            s_ss_ani[i].idx = ((uint16_t)(uint8_t)(r - 0x20U) << 6) | (uint8_t)(c - 0x20U);
+            return;
+        }
+    }
+    if (kind == 1 || kind == 3) ss_set_rc(r, c, 0);
+    else if (kind == 5) { ss_set_rc(r, c, 0); s_ss_exit = 1; hw_play_sfx(SFX_GOAL); }
+    else if (kind == 6) ss_set_rc(r, c, keep);
+}
+
+/* `SS_ExecuteAnimationQueue`: 1 ring sparks, 2 bumper, 3 1-Up, 4 R, 5 emerald sparks, 6 glass */
+static const uint8_t s_ss_ani_delay[7] = { 0, 5, 7, 5, 7, 5, 1 };
+static const uint8_t s_ss_ani_ring[5] = { 0x42, 0x43, 0x44, 0x45, 0 };
+static const uint8_t s_ss_ani_bump[5] = { 0x32, 0x33, 0x32, 0x33, 0 };
+static const uint8_t s_ss_ani_spark[5] = { 0x46, 0x47, 0x48, 0x49, 0 };
+static const uint8_t s_ss_ani_rev[5] = { 0x2B, 0x31, 0x2B, 0x31, 0 };
+static const uint8_t s_ss_ani_glass[9] = { 0x4B, 0x4C, 0x4D, 0x4E, 0x4B, 0x4C, 0x4D, 0x4E, 0 };
+static void ss_ani_run(void) {
+    uint8_t i, id;
+    for (i = 0; i < SS_NANI; i++) {
+        SsAni *a = &s_ss_ani[i];
+        const uint8_t *scr;
+        if (!a->id) continue;
+        if (a->delay) { a->delay--; continue; }
+        a->delay = s_ss_ani_delay[a->id];
+        scr = a->id == 1 ? s_ss_ani_ring : a->id == 2 ? s_ss_ani_bump : a->id == 4 ? s_ss_ani_rev
+            : a->id == 6 ? s_ss_ani_glass : s_ss_ani_spark;
+        id = scr[a->frame++];
+        if (id) { s_ss_ram[a->idx] = id; continue; }
+        if (a->id == 2) s_ss_ram[a->idx] = 0x25;
+        else if (a->id == 4) s_ss_ram[a->idx] = 0x2B;
+        else if (a->id == 6) s_ss_ram[a->idx] = a->keep;
+        else s_ss_ram[a->idx] = 0;
+        if (a->id == 5) { s_ss_exit = 1; hw_play_sfx(SFX_GOAL); }   /* emerald: leave the stage */
+        a->id = 0;
+    }
+}
+
+/* `SonicSS_Move` (MoveLeft / MoveRight / CheckDpadLetGo / AngleSpeed) */
+static void ss_move(void) {
+    int16_t v = s_ss_inertia;
+    int32_t dx, dy;
+    uint8_t a;
+    if (g_joy & J_LEFT) {
+        g_sonic.facing_left = 1;
+        if (v > 0) v -= SS_DECEL;
+        else { v -= SS_ACCEL; if (v < -SS_MAXSPD) v = -SS_MAXSPD; }
+    }
+    if (g_joy & J_RIGHT) {
+        g_sonic.facing_left = 0;
+        if (v < 0) v += SS_DECEL;
+        else { v += SS_ACCEL; if (v > SS_MAXSPD) v = SS_MAXSPD; }
+    }
+    if (!(g_joy & (J_LEFT | J_RIGHT)) && v) {
+        if (v > 0) { v -= SS_ACCEL; if (v < 0) v = 0; }
+        else { v += SS_ACCEL; if (v > 0) v = 0; }
+    }
+    s_ss_inertia = v;
+    a = (uint8_t)(0U - (((uint8_t)(g_ss_rot_angle >> 8) + 0x20U) & 0xC0U));   /* snapped to 90 degrees */
+    dx = dy = 0;                                         /* cos / sin of it are 0 or +-1: no multiply */
+    if (a == 0x00) dx = (int32_t)v << 8;
+    else if (a == 0x80) dx = -((int32_t)v << 8);
+    else if (a == 0x40) dy = (int32_t)v << 8;
+    else dy = -((int32_t)v << 8);
+    s_ss_x += dx;
+    s_ss_y += dy;
+    if (ss_find_wall(SS_HI(s_ss_y), SS_HI(s_ss_x))) {
+        s_ss_x -= dx;
+        s_ss_y -= dy;
+        s_ss_inertia = 0;
+    }
+}
+
+/* `SonicSS_Jump`: off a wall, away from the current "down" */
+static void ss_jump(void) {
+    uint8_t a;
+    if (!(g_joy_pressed & (J_A | J_B))) return;
+    a = (uint8_t)(0U - ((uint8_t)(g_ss_rot_angle >> 8) & 0xFCU) - 0x40U);
+    s_ss_vx = (int16_t)(((int32_t)hw_cos(a) * SS_JUMP) >> 8);
+    s_ss_vy = (int16_t)(((int32_t)hw_sin(a) * SS_JUMP) >> 8);
+    s_ss_air = 1;
+    hw_play_sfx(SFX_JUMP);
+}
+
+/* `SonicSS_Fall`: gravity towards the screen's bottom, stopped per axis by walls */
+static void ss_fall(void) {
+    uint8_t a = (uint8_t)((g_ss_rot_angle >> 8) & 0xFCU);
+    int32_t d0 = (int32_t)(int16_t)(hw_sin(a) * SS_GRAVITY) + ((int32_t)s_ss_vx << 8);   /* |sin| * $2A < 2^15 */
+    int32_t d1 = (int32_t)(int16_t)(hw_cos(a) * SS_GRAVITY) + ((int32_t)s_ss_vy << 8);
+    if (ss_find_wall(SS_HI(s_ss_y), SS_HI(s_ss_x + d0))) {
+        d0 = 0;
+        s_ss_vx = 0;
+        s_ss_air = 0;
+        if (ss_find_wall(SS_HI(s_ss_y + d1), SS_HI(s_ss_x))) { s_ss_vy = 0; return; }
+        s_ss_vy = (int16_t)(d1 >> 8);
+        return;
+    }
+    if (ss_find_wall(SS_HI(s_ss_y + d1), SS_HI(s_ss_x + d0))) {
+        s_ss_vy = 0;
+        s_ss_air = 0;
+        s_ss_vx = (int16_t)(d0 >> 8);
+        return;
+    }
+    s_ss_vx = (int16_t)(d0 >> 8);
+    s_ss_vy = (int16_t)(d1 >> 8);
+    s_ss_air = 1;
+}
+
+/* `SonicSS_ChkItems_NonSolidActionBlock`: the block at (x + 32, y + 80) / 24 */
+static void ss_items_nonsolid(void) {
+    uint8_t r = SS_DIV24(SS_HI(s_ss_y) + 80);
+    uint8_t c = SS_DIV24(SS_HI(s_ss_x) + 32);
+    uint8_t id = ss_cell_rc(r, c);
+    if (id == 0) {
+        if (s_ss_ghost) {                                  /* `SonicSS_MakeGhostSolid` */
+            if (s_ss_ghost == 2) {
+                uint16_t k;
+                for (k = 0; k < 4096U; k++) if (s_ss_ram[k] == 0x41U) s_ss_ram[k] = 0x2CU;
+            }
+            s_ss_ghost = 0;
+        }
+        return;
+    }
+    if (id == 0x3A) {                                      /* ring: CollectRing, a continue at 50 */
+        ss_ani_start(1, r, c, 0);
+        g_hud_dirty = 1;
+        if (g_rings < 999) g_rings++;
+        if (g_rings >= 100 && !(g_next_ring_life & 2)) {
+            g_next_ring_life |= 2;
+            if (g_lives < 99) g_lives++;
+            hw_play_bgm(BGM_EXTRALIFE);
+        } else if (g_rings >= 200 && !(g_next_ring_life & 4)) {
+            g_next_ring_life |= 4;
+            if (g_lives < 99) g_lives++;
+            hw_play_bgm(BGM_EXTRALIFE);
+        } else {
+            hw_play_sfx(SFX_RING);
+        }
+        if (g_rings >= 50 && !(g_next_ring_life & 1)) {
+            g_next_ring_life |= 1;
+            g_continues++;
+            hw_play_sfx(SFX_CONTINUE);
+        }
+    } else if (id == 0x28) {                               /* 1-Up */
+        ss_ani_start(3, r, c, 0);
+        if (g_lives < 99) g_lives++;
+        g_hud_dirty = 1;
+        hw_play_bgm(BGM_EXTRALIFE);
+    } else if (id >= 0x3B && id <= 0x40) {                 /* Chaos Emerald (colour = id - $3B) */
+        ss_ani_start(5, r, c, 0);
+        g_emeralds |= (uint8_t)(1U << (id - 0x3BU));
+        g_ss_got_emerald = 1;
+        hw_play_bgm(BGM_EMERALD);
+    } else if (id == 0x41) {
+        s_ss_ghost = 1;                                    /* passed a ghost block */
+    } else if (id == 0x4A) {
+        if (s_ss_ghost == 1) s_ss_ghost = 2;               /* then its invisible trigger */
+    }
+}
+
+/* `SonicSS_ChkItems_SolidActionBlock`: the block the wall checks touched this frame */
+static void ss_items_solid(void) {
+    uint8_t id = s_ss_touch_id, r = s_ss_touch_r, c = s_ss_touch_c;
+    if (!id) {
+        if (s_ss_to_ud) s_ss_to_ud--;
+        if (s_ss_to_r) s_ss_to_r--;
+        return;
+    }
+    if (id == 0x25) {                                      /* bumper: thrown away from its centre at $700 */
+        int16_t dx = (int16_t)((int16_t)c * 24 - 20 - (int16_t)(s_ss_x >> 16));
+        int16_t dy = (int16_t)((int16_t)r * 24 - 68 - (int16_t)(s_ss_y >> 16));
+        uint8_t a = ss_angle(dx, dy);
+        s_ss_vx = (int16_t)(((int32_t)hw_cos(a) * -0x700) >> 8);
+        s_ss_vy = (int16_t)(((int32_t)hw_sin(a) * -0x700) >> 8);
+        s_ss_air = 1;
+        ss_ani_start(2, r, c, 0);
+        hw_play_sfx(SFX_BUMPER);
+    } else if (id == 0x27) {                               /* GOAL */
+        s_ss_exit = 1;
+        hw_play_sfx(SFX_GOAL);
+    } else if (id == 0x29 || id == 0x2A) {                 /* UP doubles / DOWN halves the spin once */
+        if (s_ss_to_ud) return;
+        s_ss_to_ud = SS_TIMEOUT;
+        if (id == 0x29 && (s_ss_rot_spd & 0x40)) { s_ss_rot_spd <<= 1; ss_set_rc(r, c, 0x2A); }
+        else if (id == 0x2A && !(s_ss_rot_spd & 0x40)) { s_ss_rot_spd >>= 1; ss_set_rc(r, c, 0x29); }
+        hw_play_sfx(SFX_SSITEM);
+    } else if (id == 0x2B) {                               /* R reverses the spin */
+        if (s_ss_to_r) return;
+        s_ss_to_r = SS_TIMEOUT;
+        ss_ani_start(4, r, c, 0);
+        s_ss_rot_spd = -s_ss_rot_spd;
+        hw_play_sfx(SFX_SSITEM);
+    } else if (id >= 0x2D && id <= 0x30) {                 /* glass: blue, green, yellow, pink, gone */
+        ss_ani_start(6, r, c, (uint8_t)(id == 0x30 ? 0 : id + 1));
+        hw_play_sfx(SFX_SSGLASS);
+    }
+}
+
+/* `WhiteOut_ToWhite`-like fade of the special stage BG palettes 0..6, step 0..15 */
+static void ss_white_fade(uint8_t step) {
+    uint16_t buf[28];
+    uint8_t i;
+    if (step > 15) step = 15;
+    for (i = 0; i < 28; i++) {
+        uint16_t c = ss_pals[i];
+        uint8_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+        r = (uint8_t)(r + (((31 - r) * step) >> 4));
+        g = (uint8_t)(g + (((31 - g) * step) >> 4));
+        b = (uint8_t)(b + (((31 - b) * step) >> 4));
+        buf[i] = (uint16_t)(r | (g << 5) | ((uint16_t)b << 10));
+    }
+    set_bkg_palette(0, 7, buf);
+}
+
+/* One `SonicSpecial` frame. */
+static void ss_sonic_step(void) {
+    s_ss_touch_id = 0;
+    if (s_ss_exit) {                                       /* `SonicSS_ExitStage`: spin up to $1800 */
+        if (s_ss_exit == 1) {
+            s_ss_rot_spd += 0x40;
+            if (s_ss_rot_spd == 0x1800) s_ss_exit = 2;
+        }
+    } else {
+        if (!s_ss_air) ss_jump();
+        ss_move();
+        ss_fall();
+        ss_items_nonsolid();
+        ss_items_solid();
+        s_ss_x += (int32_t)s_ss_vx << 8;                   /* SpeedToPos */
+        s_ss_y += (int32_t)s_ss_vy << 8;
+    }
+    g_ss_rot_angle = (uint16_t)(g_ss_rot_angle + (uint16_t)s_ss_rot_spd);
+    ss_ani_run();
+    /* renderer origin: layout cell of Sonic's centre, 8.8 (block c spans x = (c + 32) * 24 - 32 .. + 24) */
+    s_ss_px = ss_cells(SS_HI(s_ss_x), 30);                 /* ((x - 736) << 8) / 24 */
+    s_ss_py = ss_cells(SS_HI(s_ss_y) + 48, 30);            /* ((y - 688) << 8) / 24 */
 }
 
 /* ============================================================================================
@@ -331,19 +693,42 @@ void screens_init_mode(uint8_t mode) BANKED {
         g_act_clear_done = 1;                    /* 1 = waiting / counting, 2 = post-tally wait */
     } else if (mode == GM_SPECIAL_STAGE) {
         uint16_t mi;
-        hw_load_special_stage_vram(g_cur_ss, &s_ss_px, &s_ss_py);
-        hw_copy_ss_maze(g_cur_ss, s_ss_ram);
+        uint8_t k, ss;
+        int16_t sx, sy;
+        /* `SS_Load`: take the next stage in turn (`v_lastspecial`), skipping those whose emerald is held */
+        for (k = 0; k < 6 && (g_emeralds & 0x3F) != 0x3F && (g_emeralds & (1U << g_cur_ss)); k++)
+            g_cur_ss = (uint8_t)((g_cur_ss + 1U) % 6U);
+        ss = g_cur_ss;
+        g_cur_ss = (uint8_t)((ss + 1U) % 6U);
+        hw_load_special_stage_vram(ss, &sx, &sy);
+        VBK_REG = 0;
+        set_bkg_data(0, SS_NTILES, ss_tiles);      /* the blocks, drawn from the original art */
+        set_bkg_palette(0, 7, ss_pals);
+        memcpy(s_ss_tile_lut, ss_tile_of, 0x4F);
+        memcpy(s_ss_pal_lut, ss_pal_of, 0x4F);
+        memset(s_ssa_time, 0, 4);
+        memset(s_ssa_frame, 0, 4);
+        s_ssa_wall = 0xFF;
+        hw_copy_ss_maze(ss, s_ss_ram);
         for (mi = 0; mi < 4096U; mi++) {
-            if (s_ss_ram[mi] >= 76U) s_ss_ram[mi] = 1U;
+            if (s_ss_ram[mi] > 0x4EU) s_ss_ram[mi] = 0;
         }
+        s_ss_x = (int32_t)sx << 16;
+        s_ss_y = (int32_t)sy << 16;
+        s_ss_vx = s_ss_vy = s_ss_inertia = 0;
+        s_ss_air = 1;                              /* starts falling (`SonicSS_Main` sets in-air) */
+        s_ss_exit = 0;
+        s_ss_to_ud = s_ss_to_r = s_ss_ghost = 0;
+        memset(s_ss_ani, 0, sizeof s_ss_ani);
         g_rings = 0;
         g_next_ring_life = 0;
         g_ss_got_emerald = 0;
         g_ss_rot_angle = 0;
-        s_ss_rot_spd = 56;
-        s_ss_vx = 0;
-        s_ss_vy = 0;
+        s_ss_rot_spd = 0x40;                       /* `ss_rotatespeed` */
+        g_sonic.facing_left = 0;
         hw_play_bgm(BGM_SS);
+        ss_sonic_step();
+        ss_animate_blocks();
         ss_render_rotating_viewport_field(0);
         ss_render_rotating_viewport_field(1);
         ss_render_rotating_viewport_field(2);
@@ -355,8 +740,9 @@ void screens_init_mode(uint8_t mode) BANKED {
         g_ring_bonus = g_rings * 100U;
         set_bkg_palette(7, 1, s_ui_pal);
         hw_show_transition_card(
-            (cnt >= 6) ? "GOT THEM ALL!" : (g_ss_got_emerald ? "CHAOS EMERALD!" : "SPECIAL STAGE"),
-            g_ss_got_emerald ? "SONIC GOT ONE" : "RESULTS",
+            /* `Map_SSR` texts: "CHAOS EMERALDS" after a pick-up, "SONIC GOT THEM ALL" with 6, else "SPECIAL STAGE" */
+            (cnt >= 6) ? "SONIC GOT" : (g_ss_got_emerald ? "CHAOS EMERALDS" : "SPECIAL STAGE"),
+            (cnt >= 6) ? "THEM ALL" : "",
             0
         );
         memcpy(em_buf, "EMERALDS  $$$$$$    ", 20);
@@ -580,10 +966,18 @@ void screens_update_mode(uint8_t mode) BANKED {
             hw_clear_remaining_oam();
             return;
         }
+        if (g_win_font && !g_paused && !g_debug_active) {    /* pause / debug text used the font: HUD back */
+            hw_load_hud_tiles();
+            g_hud_dirty = 1;
+        }
         SCX_REG = (uint8_t)(g_cam_x >> 1);
         SCY_REG = (uint8_t)(g_cam_y >> 1);
-        objects_update_and_draw();
-        hw_clear_remaining_oam();
+        /* Paused: no object runs (badniks, platforms, boss, lost rings all freeze, as `PauseGame` stops every
+           object) and the sprite table keeps the last frame's picture. */
+        if (!g_paused) {
+            objects_update_and_draw();
+            hw_clear_remaining_oam();
+        }
 
         if (g_debug_active) {
             char dbg_row[21];
@@ -640,121 +1034,21 @@ void screens_update_mode(uint8_t mode) BANKED {
         return;
     }
 
-    /* 6. Real-Time 360° Rotating Special Stage (`GM_SPECIAL_STAGE`) */
+    /* 6. Special Stage (`GM_Special` + object 09): Sonic in MD pixels, the maze drawn turning around him */
     if (mode == GM_SPECIAL_STAGE) {
-        uint8_t rot_b;
-        int16_t grav_x, grav_y, steer_x, steer_y;
-        uint8_t cx, cy, hit;
-
         if (g_joy_pressed & J_SELECT) {
             g_next_mode = GM_LEVEL_SELECT;
             return;
         }
-
-        /* Step Continuous 360° Maze Rotation! */
-        g_ss_rot_angle = (uint16_t)((int32_t)g_ss_rot_angle + s_ss_rot_spd);
-        rot_b = (uint8_t)(g_ss_rot_angle >> 8);
-        grav_x  = (hw_sin(rot_b) * 18) >> 8;
-        grav_y  = (hw_cos(rot_b) * 18) >> 8;
-        steer_x = (hw_cos(rot_b) * 24) >> 8;
-        steer_y = (-hw_sin(rot_b) * 24) >> 8;
-
-        if (g_joy & J_LEFT)  { s_ss_vx -= steer_x; s_ss_vy -= steer_y; }
-        if (g_joy & J_RIGHT) { s_ss_vx += steer_x; s_ss_vy += steer_y; }
-        if (g_joy_pressed & (J_A | J_B)) {
-            s_ss_vx -= grav_x * 22;
-            s_ss_vy -= grav_y * 22;
-            hw_play_sfx(SFX_JUMP);
-        }
-
-        s_ss_vx += grav_x;
-        s_ss_vy += grav_y;
-        if (s_ss_vx > 0x0380) s_ss_vx = 0x0380;
-        if (s_ss_vx < -0x0380) s_ss_vx = -0x0380;
-        if (s_ss_vy > 0x0380) s_ss_vy = 0x0380;
-        if (s_ss_vy < -0x0380) s_ss_vy = -0x0380;
-
-        /* X-axis collision against `64x64` Special Stage Grid (`16` sub-units per cell) */
-        {
-            int16_t nx = s_ss_px + (s_ss_vx >> 8);
-            cx = (uint8_t)((nx >> 4) & 63);
-            cy = (uint8_t)((s_ss_py >> 4) & 63);
-            hit = s_ss_ram[((uint16_t)cy << 6) | cx];
-            if (ss_is_solid(hit)) {
-                if (hit == 0x25) { s_ss_vx = (s_ss_vx < 0) ? 0x0480 : -0x0480; hw_play_sfx(SFX_BUMPER); }
-                else if (hit == 0x27) { hw_play_sfx(SFX_GOAL); g_next_mode = GM_SS_RESULTS; return; }
-                else if (hit == 0x28) { s_ss_ram[((uint16_t)cy << 6) | cx] = 0; g_lives++; g_hud_dirty = 1; hw_play_bgm(BGM_EXTRALIFE); }
-                else if (hit == 0x29) { s_ss_rot_spd = (s_ss_rot_spd >= 0) ? 96 : -96; s_ss_vx = -s_ss_vx; hw_play_sfx(SFX_SWITCH); }
-                else if (hit == 0x2A) { s_ss_rot_spd = (s_ss_rot_spd >= 0) ? 32 : -32; s_ss_vx = -s_ss_vx; hw_play_sfx(SFX_SWITCH); }
-                else if (hit == 0x2B) { s_ss_rot_spd = -s_ss_rot_spd; s_ss_vx = -s_ss_vx; hw_play_sfx(SFX_SPRING); }
-                else if (hit >= 0x2D && hit <= 0x30) {
-                    s_ss_ram[((uint16_t)cy << 6) | cx] = (hit == 0x30) ? 0 : (hit + 1);
-                    s_ss_vx = -s_ss_vx;
-                    hw_play_sfx(SFX_SSGLASS);
-                } else {
-                    s_ss_vx = -(s_ss_vx >> 1);
-                }
-            } else {
-                s_ss_px = nx;
+        ss_sonic_step();
+        ss_animate_blocks();
+        if (s_ss_exit == 2) {                       /* `SS_Finish`: one second fading to white, then results */
+            if (!(s_mode_timer & 3U)) ss_white_fade((uint8_t)(s_mode_timer >> 2));   /* only when it steps */
+            if (++s_mode_timer >= 60U) {
+                g_next_mode = GM_SS_RESULTS;
+                return;
             }
         }
-        /* Y-axis collision against `64x64` Special Stage Grid */
-        {
-            int16_t ny = s_ss_py + (s_ss_vy >> 8);
-            cx = (uint8_t)((s_ss_px >> 4) & 63);
-            cy = (uint8_t)((ny >> 4) & 63);
-            hit = s_ss_ram[((uint16_t)cy << 6) | cx];
-            if (ss_is_solid(hit)) {
-                if (hit == 0x25) { s_ss_vy = (s_ss_vy < 0) ? 0x0480 : -0x0480; hw_play_sfx(SFX_BUMPER); }
-                else if (hit == 0x27) { hw_play_sfx(SFX_GOAL); g_next_mode = GM_SS_RESULTS; return; }
-                else if (hit == 0x2B) { s_ss_rot_spd = -s_ss_rot_spd; s_ss_vy = -s_ss_vy; hw_play_sfx(SFX_SPRING); }
-                else if (hit >= 0x2D && hit <= 0x30) {
-                    s_ss_ram[((uint16_t)cy << 6) | cx] = (hit == 0x30) ? 0 : (hit + 1);
-                    s_ss_vy = -s_ss_vy;
-                    hw_play_sfx(SFX_SSGLASS);
-                } else {
-                    s_ss_vy = -(s_ss_vy >> 1);
-                }
-            } else {
-                s_ss_py = ny;
-            }
-        }
-
-        /* Collect Special Stage Rings & Chaos Emeralds */
-        cx = (uint8_t)((s_ss_px >> 4) & 63);
-        cy = (uint8_t)((s_ss_py >> 4) & 63);
-        hit = s_ss_ram[((uint16_t)cy << 6) | cx];
-        if (hit == 0x3A) {
-            s_ss_ram[((uint16_t)cy << 6) | cx] = 0;
-            /* `SonicSS_GetContinue`: `CollectRing` (100 / 200 ring lives), then one continue at 50 rings */
-            g_score += 10;
-            g_hud_dirty = 1;
-            if (g_rings < 999) g_rings++;
-            if (g_rings >= 100 && !(g_next_ring_life & 2)) {
-                g_next_ring_life |= 2;
-                if (g_lives < 99) g_lives++;
-                hw_play_bgm(BGM_EXTRALIFE);
-            } else if (g_rings >= 200 && !(g_next_ring_life & 4)) {
-                g_next_ring_life |= 4;
-                if (g_lives < 99) g_lives++;
-                hw_play_bgm(BGM_EXTRALIFE);
-            } else if (g_rings >= 50 && !(g_next_ring_life & 1)) {
-                g_next_ring_life |= 1;
-                g_continues++;
-                hw_play_sfx(SFX_CONTINUE);
-            } else {
-                hw_play_sfx(SFX_RING);
-            }
-        } else if (hit >= 0x3B && hit <= 0x40) {
-            s_ss_ram[((uint16_t)cy << 6) | cx] = 0;
-            g_emeralds |= (uint8_t)(1 << (g_cur_ss % 6));
-            g_ss_got_emerald = 1;
-            g_cur_ss = (g_cur_ss + 1) % 6;
-            hw_play_bgm(BGM_EMERALD);
-            g_next_mode = GM_SS_RESULTS;
-            return;
-        }
-
         ss_render_rotating_viewport();
 
         /* Render Spinning Half-Scale Sonic at Playfield Center `(80, 64)`! */
@@ -778,7 +1072,8 @@ void screens_update_mode(uint8_t mode) BANKED {
     /* 7. Special Stage Results Screen (`GM_SS_RESULTS` — `7E Special Stage Results.asm`) */
     if (mode == GM_SS_RESULTS) {
         if (g_ring_bonus > 0) {
-            if (g_ring_bonus >= 100) { g_ring_bonus -= 100; g_score += 100; }
+            /* `SSR_RingBonus`: 10 points a frame (one pass of this loop = 2 frames) */
+            if (g_ring_bonus >= 20) { g_ring_bonus -= 20; g_score += 20; }
             else { g_score += g_ring_bonus; g_ring_bonus = 0; }
             if (g_joy_pressed & (J_START | J_A)) {
                 g_score += g_ring_bonus;
