@@ -406,6 +406,81 @@ static void sbz_conveyor(ActiveObj *o) {
     }
 }
 
+/* 0x6F Spinning platforms on a conveyor belt (`6F SBZ Spin Platform Conveyor.asm`, SBZ1). The objpos entry is only
+   the group spawner (subtype $80 + group): `SpinC_Main_Spawner` loads 8 platforms from `ObjPosSBZPlatform_Index`.
+   Each platform travels round the same 4 corners at 1 px a frame on its longer axis (`LCon_ChangeDir`), so the
+   spawner runs the whole group itself: platform i is at path distance (offset[i] + phase) mod 562.
+   Corners from the spawner (every group, `SpinC_Data`): c0 (-$6C,-$10) -> c1 (+$6F,-$7E) -> c2 (+$6F,-$40) ->
+   c3 (-$6C,+$2E) -> c0: 219 + 62 + 219 + 62 frames. Heading for c2 / c3 a platform spins (not solid; Sonic on it
+   falls off), heading for c0 / c1 it is still and solid (`SolidObject`, 32x14).
+   vx = phase, hp = platform Sonic stands on, timer = spin animation tick. */
+#define SPINC_LOOP 562
+static const int16_t k_spinc_off[8] = { 0, 70, 140, 211, 281, 351, 421, 492 };   /* the objpos layout */
+
+static uint8_t spinc_pos(int16_t d, int16_t *x, int16_t *y) {
+    if (d < 219) {                                        /* c0 -> c1, the top run, up to the right */
+        *x = -0x6C + d;
+        *y = -0x10 - (int16_t)(((uint16_t)d * 129U) >> 8);   /* 110 / 219 = 129 / 256 */
+        return 0;
+    }
+    d -= 219;
+    if (d < 62) { *x = 0x6F; *y = -0x7E + d; return 1; }   /* c1 -> c2: down the right side, spinning */
+    d -= 62;
+    if (d < 219) {                                        /* c2 -> c3, the bottom run, down to the left, spinning */
+        *x = 0x6F - d;
+        *y = -0x40 + (int16_t)(((uint16_t)d * 129U) >> 8);
+        return 1;
+    }
+    d -= 219;
+    *x = -0x6C;                                           /* c3 -> c0: up the left side, still */
+    *y = 0x2E - d;
+    return 0;
+}
+
+static void sbz_spinconvey(ActiveObj *o) {
+    static const uint8_t k_spin_fr[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };   /* `Ani_SpinConvey` .spin (flips aside) */
+    uint8_t i, fr;
+    int16_t bx = o->base_x, by = o->base_y, px, py, ox, oy, d;
+
+    if (!(o->subtype & 0x80U)) return;                    /* only spawners are in the objpos data */
+    if (o->state == 0) {
+        o->state = 1;
+        o->vx = 0;
+        o->hp = 0xFF;
+    }
+    if (++o->vx >= SPINC_LOOP) o->vx = 0;
+    o->timer++;
+    fr = k_spin_fr[(o->timer >> 1) & 7U];
+    if (g_stand_obj != o) o->hp = 0xFF;
+    for (i = 0; i < 8U; i++) {
+        uint8_t here = (uint8_t)(g_stand_obj == o && o->hp == i), spin;
+        d = (int16_t)(k_spinc_off[i] + o->vx);
+        if (d >= SPINC_LOOP) d -= SPINC_LOOP;
+        spin = spinc_pos(d, &px, &py);
+        o->x = bx + px;
+        o->y = by + py;
+        if (spin) {
+            if (here) { g_stand_obj = 0; o->hp = 0xFF; }   /* it started spinning under Sonic: he drops */
+            if (fr >= 3U) pr_cells(ZP_SX(o), ZP_SY(o), zp_sbz_spine, ZP_SBZ_SPINE_N, 0);
+            else pr_cells(ZP_SX(o), ZP_SY(o), zp_sbz_spinf, ZP_SBZ_SPINF_N, 0);
+            continue;
+        }
+        if (here) {                                       /* carry Sonic with it */
+            d = (d == 0) ? SPINC_LOOP - 1 : d - 1;
+            spinc_pos(d, &ox, &oy);
+            pr_move_x((int16_t)(px - ox));
+            pr_solid(o, 16 + 11, 7, 16);
+            if (g_stand_obj != o) o->hp = 0xFF;
+        } else if (g_stand_obj != o) {
+            pr_solid(o, 16 + 11, 7, 16);
+            if (g_stand_obj == o) o->hp = i;
+        }
+        pr_cells(ZP_SX(o), ZP_SY(o), zp_sbz_spinf, ZP_SBZ_SPINF_N, 0);
+    }
+    o->x = bx;                                            /* the spawner stays put (`out_of_range` on baseX) */
+    o->y = by;
+}
+
 uint8_t zp_sbz_object(ActiveObj *o) BANKED {
     switch (o->id) {
     case 0x2A: sbz_adoor(o); return 1;
@@ -416,6 +491,7 @@ uint8_t zp_sbz_object(ActiveObj *o) BANKED {
     case 0x6C: sbz_vanish(o); return 1;
     case 0x6D: sbz_flame(o); return 1;
     case 0x6E: sbz_electro(o); return 1;
+    case 0x6F: sbz_spinconvey(o); return 1;
     case 0x70: sbz_girder(o); return 1;
     case 0x52:
         if (g_ram_act.vset_idx == 7) return 0;

@@ -249,9 +249,12 @@ void osc_step_all(void) BANKED {
 }
 
 /* Authentic `_inc/DynamicLevelEvents.asm`: Dynamic Camera Boundary Locks & Zone Events */
+extern void syz_pillar_load(void) BANKED;
 void dle_init_for_act(void) BANKED {
+    if (g_ram_act.vset_idx == 4) syz_pillar_load();     /* SYZ: the BG-drawn pillars' tiles and palette 5 */
     g_dyn_left_bound = (int16_t)g_ram_act.left_bound;
     g_dyn_right_bound = (int16_t)g_ram_act.right_bound;
+    if (g_cur_act == 18) fz_boss_load();                 /* FZ: cylinder BG tiles, boss sprites, right limit $2460 */
     g_dyn_top_bound = g_ram_act.top_bound;
     g_dyn_bottom_bound = g_ram_act.bottom_bound;
 }

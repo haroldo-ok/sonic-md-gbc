@@ -1641,6 +1641,10 @@ void objects_update_and_draw(void) BANKED {
                 if ((uint16_t)(o->y - g_cam_y + 160) > 640U) o->active = 0;
                 else step_ring_obj(o);
             }
+            else if (id == 0x85) {
+                /* FZ cylinders / plasma launcher / balls: stepped and drawn by their $3D controller (src/fz_boss.c)
+                   right after it, as the original runs them after their parent; nothing to do here. */
+            }
             else if (obj_prefilter(o)) {
                 /* Zone props go straight to their bank (none of the handlers that precede the zone-prop test in
                    `step_one_active_obj` uses these IDs), skipping that function's large stack frame. */

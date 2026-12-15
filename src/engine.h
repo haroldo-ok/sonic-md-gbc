@@ -355,6 +355,7 @@ void hw_put_sprite16(int16_t sx, int16_t sy, uint8_t base_tile, uint8_t attr);
 void hw_put_sprite_cols2rows(int16_t sx, int16_t sy, uint8_t base_tile, uint8_t ncols, uint8_t attr);
 void hw_show_transition_card(const char *line1, const char *line2, uint8_t act_num);
 void hw_update_hud(void) BANKED;
+uint16_t hw_map16_entry(uint16_t bidx);
 void hw_load_hud_tiles(void) BANKED;
 void hw_set_hud_palette(uint16_t backdrop) BANKED;
 extern uint8_t g_win_font;
@@ -412,6 +413,8 @@ void ghz_object(ActiveObj *o, int16_t sx, int16_t sy) BANKED;
 uint8_t zp_object(ActiveObj *o) BANKED;
 void spikes_object(ActiveObj *o) BANKED;   /* src/spikes.c (bank 9) */
 void prison_object(ActiveObj *o) BANKED;   /* src/prison.c (bank 9) */
+uint8_t fz_boss_step(ActiveObj *o) BANKED;   /* src/fz_boss.c (bank 50) */
+void fz_boss_load(void) BANKED;
 void eggman_draw(int16_t sx, int16_t sy, uint8_t flip) BANKED;   /* src/eggman.c (bank 4) */
 uint8_t eggman_spawn(ActiveObj *o) BANKED;
 uint8_t eggman_move(ActiveObj *o) BANKED;

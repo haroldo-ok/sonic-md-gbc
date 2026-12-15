@@ -8,6 +8,91 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 0000000000000000000. Final Zone Boss Rebuilt from the Original (2026-12-14)
+
+- **The Final Zone fight now follows objects `$85` / `$84` / `$86` of the original** (`85 Boss - Final.asm`,
+  `84 FZ Eggman's Cylinders.asm`, `86 FZ Plasma Ball Launcher.asm`). New code: `src/fz_boss.c` (bank 50),
+  `src/fz_boss_art.c` (bank 52) and `tools/fz_boss.py` (→ `generated/fz_boss.h`).
+  - **Arena:** the boss appears only when the screen reaches the arena (`DLE_FZ`). The right edge locks at `$2460`
+    as in the original level size (the old act data had `$2560`).
+  - **Cylinders:** 2 in the floor, 2 in the ceiling, at their original positions. Each is a 64×192 solid that
+    crushes Sonic against the floor or ceiling.
+    - They extend to `$A0` at 0.5 px a frame (+2.5 after the first 16 px) and retract at 2 px a frame.
+    - A random pair, (0,1) (1,2) (2,3) or (3,0), moves each round. Eggman rides in one of the two, in its opening.
+  - **Hits:** Eggman is a solid 64×40 box. A rolling hit bounces Sonic off, flashes him for 100 frames and costs one
+    of 8 hits.
+  - **Plasma launcher:** after each crush round, the launcher at the top right fires 4 balls.
+    - They spread to targets about `$4F` apart, hover, then fall toward where Sonic stands.
+    - They vanish at the floor or after 180 frames.
+  - **Defeat sequence, as in the original:**
+    - Eggman drops out of the cylinder and runs right, slowing down when Sonic falls behind.
+    - He jumps into the parked Eggmobile; the screen unlocks right by 2 px a frame.
+    - The ship rises and flies off. One more hit makes it sink and explode.
+    - When Eggman is past `boss_fz_end + $200` and off screen, the ending starts (`GM_ENDING`).
+  - **Cylinders are drawn on the BG layer**, from the original art at half scale.
+    - Tiles: the 72-row head at 4 sub-cell shifts (2 px steps) plus the rod, 146 tiles in unused bank-1 BG slots.
+    - The generator also emits each head row as a ready-to-write 8-byte map row (4 tiles + 4 attributes).
+    - Ceiling cylinders use the same tiles with the CGB V-flip attribute.
+  - **Sprites:** Eggman, the launcher, the plasma balls and the legs use 106 sprite tiles (OBJ bank 1, around the
+    Eggmobile's 68..83). The Eggmobile tiles are now also loaded for Final Zone; they were missing from its set.
+- **Performance:** the fight now runs at about 36 logic updates a second, against about 14 in the first build of the
+  new boss.
+  - A cylinder rewrites only its head rows and its far end when it moves; the rod rows between them don't change.
+    It redraws only when its 2 px shift step changes.
+  - Each map row is written by a small assembly routine (`fz_row4`) in a single HBlank window. Before, every byte
+    waited for its own one.
+  - The boss finds its parts in one pass over the object list instead of nine.
+  - The `$85` parts skip the generic object step (`objects_update_and_draw`); the controller steps them.
+- **Tests:**
+  - The e2e Final Zone step now walks into the arena and checks that the 4 cylinders, the launcher and the 8 hits
+    are there.
+  - New test `test_fz_boss_cylinders_plasma_and_escape`: Eggman rides a cylinder, plasma balls are fired, a rolling
+    hit costs one hit, and the last hit runs the whole escape (fall → run → jump → ship → escape) to `GM_ENDING`.
+- **Limitations:**
+  - The cylinder heads move in 2 px steps (4 tile shifts).
+  - The hazard stripes come out grey.
+  - The damaged-ship frame is replaced by blinking and explosions.
+  - Some launcher and plasma-ball animation frames are dropped, to fit the sprite tile budget.
+
+### 000000000000000000. SYZ Pillars on the BG Layer, SBZ1 Conveyor Platforms (2026-12-14)
+
+- **Spring Yard's moving pillars are drawn on the background, not with sprites.** These are object `$56` subtype
+  `$13`: 21 in SYZ1, 15 in SYZ2 and 28 in SYZ3.
+  - Each pillar was 16 sprites. It is now 4 columns of BG cells, 5 rows when its top falls inside a cell.
+  - The block is one 16×16 square repeated 2×2 (`Map_FBlock` .syz2x2), so moving by any pixel needs only these
+    precomputed cells, for each shift 0..7 and each half of the square:
+    - the top cell;
+    - cells 1 / 3;
+    - cell 2;
+    - the bottom cell.
+  - That is 60 tiles after de-duplication (`tools/syz_pillar.py`, new → `generated/syz_pillar.h`). They are loaded
+    once per SYZ act into the unused BG bank-1 slots 165..224 (`dle_init_for_act` → `syz_pillar_load`).
+  - At run time, a pillar rewrites its cells only when its row or shift changes, or the camera crosses a cell. Rows it
+    leaves get the level's own cells back (`hw_get_chunk_word` + `hw_map16_entry`).
+  - After a camera change it draws once more on the next frame. The streamer's new column / row only reaches VRAM
+    at the next VBlank.
+  - Only cells inside the streamed window are written, so there is no 32-cell wrap-around.
+  - Each tile value is computed before waiting for VRAM access. Computing it between the wait and the write let it
+    land in mode 3, where it was dropped.
+  - Colours:
+    - BG palette 5 = backdrop + the block's 6 colours reduced to 3 (brown, tan, light teal).
+    - Palette 5's former users, 5 small teal terrain blocks (~0.1 % of each act's cells, tiles used by nothing
+      else), moved to the green palette 2, with their colour indices remapped.
+  - The code is in `src/syz_pillar.c` (bank 4): the SYZ / SLZ object bank 122 was full.
+  - Run `tools/syz_pillar.py` after `bake_decor.py`. It checks that its slots are still blank, and re-running it is
+    safe.
+- **SBZ1's conveyor belts carry their spinning platforms** (`6F SBZ Spin Platform Conveyor.asm`).
+  - The objpos entries (subtype `$80` + group) are only spawners. The original loads 8 platforms per group from
+    `ObjPosSBZPlatform_Index`; the port showed none.
+  - The spawner now runs its whole group. Platform i is at path distance (`offset[i]` + phase) mod 562 round the
+    four corners (`SpinC_Data`), at 1 px a frame on the longer axis (`LCon_ChangeDir`).
+  - The offsets are the objpos layout: 0, 70, 140, 211, 281, 351, 421, 492.
+  - Up the top run and the left side a platform is still and solid (`SolidObject` 32×14) and carries Sonic.
+  - Down the right side and along the bottom it spins (flat ↔ edge-on), is not solid, and drops Sonic, as at the
+    top-right corner in the original.
+- **Tests:** new `test_sbz1_conveyor_platforms_carry_sonic` and `test_syz_pillars_are_bg_cells`.
+- **Frame rate:** SYZ1–3 and SBZ1 are no slower than the previous build.
+
 ### 00000000000000000. Viewer Reports: Pause, Ring Colours, Original HUD, Original Springs (2026-12-10)
 
 - **Pause freezes every object.** START only stopped Sonic. `objects_update_and_draw()` still ran, so badniks

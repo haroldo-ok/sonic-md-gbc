@@ -1155,6 +1155,16 @@ uint16_t hw_get_chunk_word(int16_t world_x, int16_t world_y, uint8_t loop_alt) {
     return bw;
 }
 
+/* map16 entry `bidx` of the act's visual set (tile | raw attr << 8), read from its ROM bank (for banked code). */
+uint16_t hw_map16_entry(uint16_t bidx) {
+    uint8_t prev = CURRENT_BANK;
+    uint16_t v;
+    SWITCH_ROM(g_ram_vset.meta_bank);
+    v = *(const uint16_t *)(g_ram_vset.map16 + (bidx << 1));
+    SWITCH_ROM(prev);
+    return v;
+}
+
 /* Fast 2-pass span resolver (`is_col=1`: 20-tile column; `is_col=0`: 23-tile row) — zero FG/BG bank ping-pong! */
 /* Block words -> (tile, attr) pairs. Hand-written loop; attrs are stored 23 bytes after the tiles
    (`VScrollSpan.a` directly follows `VScrollSpan.t[23]`). Per entry: bidx = bw & 0x3FF; 0 or >= num_m16 -> (0,0);

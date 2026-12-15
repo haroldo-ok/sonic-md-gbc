@@ -64,7 +64,7 @@ def parse(path):
         m = re.search(r"spritePiece\s+(.*)$", line)
         if m and cur:
             a = [_num(t) for t in m.group(1).split(",")]
-            labels[cur].append(dict(x=a[0], y=a[1], w=a[2], h=a[3], tile=a[4], hf=a[5], vf=a[6]))
+            labels[cur].append(dict(x=a[0], y=a[1], w=a[2], h=a[3], tile=a[4], hf=a[5], vf=a[6], pal=a[7] if len(a) > 7 else 0))
     return [labels.get(e, []) for e in entries]
 
 

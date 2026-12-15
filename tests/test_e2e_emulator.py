@@ -17,6 +17,7 @@ Verifies:
 from __future__ import annotations
 import json
 import os
+import sys
 import struct
 import numpy as np
 import pytest
@@ -486,19 +487,23 @@ def test_full_end_to_end_boot_gameplay_all_zones_special_stages_and_audio() -> N
         pb.tick()
         pb.memory[sym_rings] = 10  # Enter Final Zone Boss with 10 rings so an electric arc scatters rings instead of instant death!
         pal_before = read_u16(pb, sym_pal_cyc)
+        # As in DLE_FZ (the original), the boss appears only once the camera reaches the arena: walk right into it,
+        # then let the Eggman controller ($85 parts: 4 cylinders + the plasma launcher) start its first crush round.
         pb.button_press("right")
-        for f_k in range(56):
-            if f_k == 10:
-                pb.button_press("a")   # Jump in spin-ball attack straight at Eggman's Hydraulic Cylinder!
-            elif f_k == 30:
-                pb.button_release("a")
+        for f_k in range(260):
             pb.tick()
-            analyze_frame(pb.screen.ndarray[:, :, :3], f"FZ_Boss_Live_{f_k}", min_uniq=6)
+            analyze_frame(pb.screen.ndarray[:, :, :3], f"FZ_Boss_Live_{f_k}", min_uniq=4)
         pb.button_release("right")
-        pb.button_release("a")
+        for f_k in range(200):
+            pb.tick()
+            analyze_frame(pb.screen.ndarray[:, :, :3], f"FZ_Boss_Fight_{f_k}", min_uniq=6)
         pal_after = read_u16(pb, sym_pal_cyc)
         assert pal_after > pal_before, f"Live VBlank palette cycling did not advance: {pal_before} -> {pal_after}"
         assert pb.memory[sym_boss_act] == 1, "Final Zone hydraulic cylinder boss failed to activate!"
+        fz_objs = [bytes(pb.memory[syms["_g_objs"] + i * 20: syms["_g_objs"] + i * 20 + 20]) for i in range(24)]
+        fz_parts = sorted(o[2] for o in fz_objs if o[0] and o[1] == 0x85)
+        assert fz_parts[:5] == [0, 1, 2, 3, 0x10], f"FZ cylinders / plasma launcher missing: {fz_parts}"
+        assert any(o[0] and o[1] == 0x3D and o[19] == 8 for o in fz_objs), "FZ Eggman should start with 8 hits"
         fz_boss_im = pb.screen.image.copy()
         fz_boss_im.save(os.path.join(VER_DIR, "emu_14_fz_boss_battle.png"))
         captured_screens.append(("FZ BOSS PISTONS", fz_boss_im))
@@ -1952,3 +1957,141 @@ def test_pause_freezes_objects_and_keeps_hud() -> None:
         assert objs() != before, "objects did not resume"
     finally:
         pb.stop()
+
+
+def _gt(act):
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "ghz"))
+    from gt import GT  # noqa: E402
+    return GT(ROM_PATH, ROM_PATH.replace(".gbc", ".noi"), act)
+
+
+def test_sbz1_conveyor_platforms_carry_sonic() -> None:
+    """`6F SBZ Spin Platform Conveyor`: the spawner runs its 8 platforms round the belt; Sonic dropped on one on the
+    top run is carried up to the right (x and y change with it) until it starts spinning at the corner."""
+    g = _gt(15)
+    try:
+        g.warm(0xE40, 0x340)
+        g.place(0xDF0, 0x300)
+        g.tick(30)
+        sp = [i for i in range(24) if g.obj(i)["active"] and g.obj(i)["id"] == 0x6F]
+        assert sp, "no conveyor spawner"
+        ph = g.obj(sp[0])["vx"]
+        d = (70 + ph) % 562
+        assert d < 219
+        g.place(0xE80 - 0x6C + d + 20, 0x380 - 0x10 - ((d * 129) >> 8) - 60)
+        stood = []
+        for _ in range(260):
+            g.tick(1)
+            if g.stand:
+                stood.append((g.x, g.y))
+        assert len(stood) > 120, f"not carried: {len(stood)} frames on a platform"
+        assert stood[-1][0] - stood[0][0] > 60 and stood[0][1] - stood[-1][1] > 30, f"no ride up the belt: {stood[0]} -> {stood[-1]}"
+    finally:
+        g.close()
+
+
+def test_syz_pillars_are_bg_cells() -> None:
+    """SYZ $56 / $13 pillars are drawn in the BG map (bank 1, palette 5 tiles from slot 165), not as sprites."""
+    g = _gt(6)
+    m = g.pb.memory
+    try:
+        g.warm(0x788, 0x10A)
+        g.place(0x788, 0x10A)
+        g.tick(60)
+        o = [g.obj(i) for i in range(24) if g.obj(i)["active"] and g.obj(i)["id"] == 0x56 and g.obj(i)["sub"] == 0x13]
+        assert o, "no pillar"
+        o = o[0]
+        top = (o["y"] - 32) >> 1
+        r0, col0 = top >> 3, (o["x"] - 32) >> 4
+        vbk = m[0xFF4F]
+        cells = []
+        for r in range(r0 + 1, r0 + 4):
+            for c in range(4):
+                pos = ((r & 31) << 5) | ((col0 + c) & 31)
+                m[0xFF4F] = 0
+                t = m[0x9800 + pos]
+                m[0xFF4F] = 1
+                cells.append((t, m[0x9800 + pos]))
+        m[0xFF4F] = vbk
+        assert all(165 <= t < 240 and a == 0x0D for t, a in cells), f"pillar cells not drawn: {cells}"
+        oam_tiles = [m[0xFE00 + k * 4 + 2] for k in range(40) if 0 < m[0xFE00 + k * 4] < 160]
+        assert not any(40 <= t <= 43 for t in oam_tiles), "pillar still drawn with sprites"
+    finally:
+        g.close()
+
+
+def test_fz_boss_cylinders_plasma_and_escape() -> None:
+    """Final Zone (objects $85 / $84 / $86): cylinders crush with Eggman inside, the plasma launcher fires 4 balls,
+    a rolling hit costs one of 8 hits, and the last hit starts the fall -> run -> jump -> ship -> escape sequence
+    that ends the game (GM_ENDING)."""
+    g = _gt(18)
+    m = g.pb.memory
+    S = g.syms
+    GS = S["_g_sonic"]
+
+    def eggs():
+        return [g.obj(i) for i in range(24) if g.obj(i)["active"] and g.obj(i)["id"] == 0x3D]
+
+    def roll_at(x, y, xsp):
+        g.place(x, y)
+        g.w16(GS + 12, xsp); g.w16(GS + 14, 0); g.w16(GS + 16, xsp)
+        m[GS + 19] = 0; m[GS + 20] = 1; m[GS + 23] = 2
+
+    try:
+        g.tick(60)
+        for _ in range(260):
+            g.tick(1, "right")
+        assert eggs(), "FZ boss did not appear when the camera reached the arena"
+        # first rounds: watch for a raised cylinder (Eggman inside it) and plasma balls
+        saw_ball = saw_egg_in_cyl = False
+        for f in range(2400):
+            g.w16(S["_g_rings"], 20)
+            objs = [g.obj(i) for i in range(24) if g.obj(i)["active"]]
+            saw_ball |= any(o["id"] == 0x85 and 0x20 <= o["sub"] <= 0x23 for o in objs)
+            e = eggs()[0]
+            saw_egg_in_cyl |= e["state"] == 1 and e["y"] < 0x510 + 0xA0
+            g.tick(1)
+            if saw_ball and saw_egg_in_cyl:
+                break
+        assert saw_egg_in_cyl, "Eggman never rode a cylinder"
+        assert saw_ball, "plasma launcher never fired"
+        # a rolling hit costs a hit
+        e = eggs()[0]
+        hp0 = e["hp"]
+        for f in range(3000):
+            g.w16(S["_g_rings"], 20)
+            e = eggs()[0]
+            if e["state"] == 1 and e["timer"] == 0 and 0x510 + 0x30 < e["y"] < 0x510 + 0xA0:
+                roll_at(e["x"] - 40, e["y"], 0x400)
+            g.tick(1)
+            if eggs()[0]["hp"] < hp0:
+                break
+        assert eggs()[0]["hp"] == hp0 - 1, "rolling into Eggman did not cost him a hit"
+        # last hit -> defeat sequence -> ending
+        for i in range(24):
+            if g.obj(i)["active"] and g.obj(i)["id"] == 0x3D:
+                m[S["_g_objs"] + i * 20 + 19] = 1
+        states = set()
+        cd = 0
+        for f in range(9000):
+            g.w16(S["_g_rings"], 20)
+            e = eggs()
+            if not e:
+                break
+            e = e[0]
+            states.add(e["state"])
+            cd = max(0, cd - 1)
+            if e["state"] == 1 and cd == 0 and e["timer"] == 0 and 0x510 + 0x30 < e["y"] < 0x510 + 0xA0:
+                roll_at(e["x"] - 40, e["y"], 0x400); cd = 60
+            if e["state"] == 7 and e["hp"] and cd == 0 and f % 5 == 0:
+                roll_at(e["x"] - 20, e["y"] + 4, 0x300); cd = 40
+            if e["state"] >= 3:
+                g.tick(1, "right", "a") if f % 40 < 6 else g.tick(1, "right")
+            else:
+                g.tick(1)
+            if m[S["_g_next_mode"]] == 8 or m[S["_g_game_mode"]] == 8:
+                break
+        assert {3, 4, 5, 6, 7} <= states, f"defeat sequence skipped states: {sorted(states)}"
+        assert m[S["_g_next_mode"]] == 8 or m[S["_g_game_mode"]] == 8, "the escape did not lead to the ending"
+    finally:
+        g.close()

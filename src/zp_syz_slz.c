@@ -10,6 +10,9 @@
 /* SPRING YARD ZONE                                                                                 */
 /* =============================================================================================== */
 
+/* the moving 2x2 pillars ($13) are drawn on the BG layer: src/syz_pillar.c */
+extern void syzp_draw(ActiveObj *o) BANKED;
+
 /* 0x56 Floating blocks (`56 SYZ, SLZ Floating Blocks and LZ Doors.asm`): oscillating blocks (SYZ types 0..4). */
 static void syz_fblock(ActiveObj *o) {
     static const uint8_t k_wh[8][2] = { {16,16}, {32,32}, {16,32}, {32,26}, {16,39}, {16,16}, {8,32}, {64,16} };
@@ -23,6 +26,7 @@ static void syz_fblock(ActiveObj *o) {
         o->hp = k_wh[fr][0];
         o->timer = k_wh[fr][1];
         o->vy = 0;
+        o->vx = 0x7FFF;
     }
     w = o->hp;
     h = o->timer;
@@ -48,7 +52,9 @@ static void syz_fblock(ActiveObj *o) {
     if (g_stand_obj == o && o->x != old_x) pr_move_x(o->x - old_x);
     sx = ZP_SX(o);
     sy = ZP_SY(o);
-    if (fr == 1 || fr == 3) {
+    if (fr == 1 && (t == 3 || t == 4)) {
+        syzp_draw(o);                                    /* the up / down 2x2 pillars: BG layer, no sprites */
+    } else if (fr == 1 || fr == 3) {
         pr_cells(sx, sy, zp_syz_blk1, ZP_SYZ_BLK1_N, 0);
     } else if (fr == 2) {
         pr_cells(sx, sy - 16, zp_syz_door, ZP_SYZ_DOOR_N, 0);

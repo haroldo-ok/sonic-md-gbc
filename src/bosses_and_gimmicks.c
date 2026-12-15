@@ -292,8 +292,11 @@ void boss_check_and_update(uint8_t sonic_spinning) BANKED {
             return;
         }
         arena_x = (int16_t)g_ram_act.right_bound + 48;
-        if (g_cur_act == 18) arena_x = (int16_t)g_ram_act.start_x + 36;
-        if (g_sonic.x < arena_x) return;
+        if (g_cur_act == 18) {
+            if (g_cam_x < 0x2450 - 0x150) return;          /* `DLE_FZ_Boss`: the boss loads at screen x $2300 */
+        } else if (g_sonic.x < arena_x) {
+            return;
+        }
 
         g_boss_active = 1;
         s_fz_phase = 0;
@@ -316,6 +319,11 @@ void boss_check_and_update(uint8_t sonic_spinning) BANKED {
                 g_objs[s].timer = 0;
                 g_objs[s].state = 0;
                 eggman_spawn(&g_objs[s]);          /* arena-constant spawn point (src/eggman.c) */
+                if (g_cur_act == 18) {               /* FZ: waits off screen (`BossFinal_ObjData`: $100, $100) */
+                    g_objs[s].x = 0x2450 + 0x80;
+                    g_objs[s].y = 0x510 + 0x110;
+                    g_objs[s].state = 0;
+                }
                 break;
             }
         }
@@ -387,84 +395,8 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
         uint8_t ph = (uint8_t)(g_frame_counter << 1);
         if (o->timer > 0) o->timer--;
 
-        /* --- FINAL ZONE (`Act 18` — `85,84,86 Boss - FZ Main, Cylinders, and Plasma Balls.asm`)! --- */
-        if (g_cur_act == 18) {
-            uint8_t c;
-            int16_t base_arena_x = (int16_t)g_ram_act.start_x + 112;
-            int16_t ceil_y = o->base_y - 16; /* Fixed Final Zone ceiling anchor! */
-            s_fz_timer++;
-
-            if (s_fz_phase == 0) {
-                /* Phase 0: Two Giant Hydraulic Pistons Crush Inward (one houses Dr. Eggman)! */
-                if (s_fz_timer < 40) s_fz_ext += 2;
-                else if (s_fz_timer == 40) hw_play_sfx(SFX_SMASH);
-                else if (s_fz_timer > 68 && s_fz_ext > 0) s_fz_ext -= 2;
-
-                for (c = 0; c < 4; c++) {
-                    uint8_t active_cyl = (c == (s_fz_pair & 3)) || (c == ((s_fz_pair + 2) & 3));
-                    if (!active_cyl) continue;
-                    {
-                        int16_t cx = base_arena_x + (int16_t)c * 52;
-                        int16_t cy = (c & 1) ? (ceil_y + s_fz_ext) : (ceil_y + 92 - s_fz_ext);
-                        int16_t csx = (cx - g_cam_x) >> 1;
-                        int16_t csy = (cy - g_cam_y) >> 1;
-
-                        /* Draw Hydraulic Cylinder Column + Eggman inside `s_fz_egg_slot`! */
-                        hw_put_sprite16(csx, csy - 8, ZSPR_PROP, 0x08 | 6);
-                        hw_put_sprite16(csx, csy, ZSPR_BOSS_WPN + 8, 0x08 | 5);
-                        if (c == s_fz_egg_slot) {
-                            o->x = cx;
-                            o->y = cy;
-                            if (!(o->timer > 0 && (g_frame_counter & 1))) {
-                                hw_put_sprite_cols2rows(csx - 16, csy - 8, ZSPR_BOSS, 4u, 0x08 | 1);
-                            }
-                            if (o->hp > 0 && o->timer == 0 && !g_sonic.dead &&
-                                bg_overlap(g_sonic.x, g_sonic.y, 12, 16, cx, cy, 18, 20)) {
-                                if (sonic_spinning) {
-                                    o->hp--;
-                                    o->timer = 28;
-                                    g_sonic.xsp = (g_sonic.x < cx) ? -0x280 : 0x280;
-                                    g_sonic.ysp = -0x300;
-                                    hw_play_sfx(SFX_HITBOSS);
-                                    if (o->hp == 0) {
-                                        g_boss_defeated = 1;
-                                        g_score += 1000;
-                                        g_hud_dirty = 1;
-                                        hw_play_sfx(SFX_BREAK);
-                                        g_next_mode = GM_ENDING;
-                                        return 1;
-                                    }
-                                } else {
-                                    sonic_hurt_or_kill(0);
-                                }
-                            }
-                        } else if (!g_sonic.dead && bg_overlap(g_sonic.x, g_sonic.y, 8, 14, cx, cy, 12, 16)) {
-                            sonic_hurt_or_kill(0);
-                        }
-                    }
-                }
-                if (s_fz_timer >= 104) {
-                    s_fz_phase = 1;
-                    s_fz_timer = 0;
-                    s_fz_ext = 0;
-                }
-            } else {
-                /* Phase 1: Overhead Plasma Generator Launches 4 Homing Energy Orbs toward Sonic! */
-                if (s_fz_timer == 16 || s_fz_timer == 32 || s_fz_timer == 48 || s_fz_timer == 64) {
-                    int16_t lx = base_arena_x + 156;
-                    int16_t aim_vx = (g_sonic.x < lx) ? -0x220 : 0x180;
-                    spawn_enemy_projectile(lx, ceil_y + 12, aim_vx, 0x1A0, PROJ_PLASMA);
-                    hw_play_sfx(SFX_SPIKES);
-                }
-                if (s_fz_timer >= 96) {
-                    s_fz_phase = 0;
-                    s_fz_timer = 0;
-                    s_fz_pair = (s_fz_pair + 1) & 3;
-                    s_fz_egg_slot = s_fz_pair;
-                }
-            }
-            return 1;
-        }
+        /* --- FINAL ZONE (`85,84,86 Boss - FZ Main, Cylinders, and Plasma Balls.asm`): src/fz_boss.c --- */
+        if (g_cur_act == 18) return fz_boss_step(o);
 
         /* --- Defeated (`BGHZ_Explode` / `BGHZ_Recover` / `BGHZ_Escape`, shared by the act 3 bosses) --- */
         if (o->state >= BOSS_ST_EXPLODE) {
