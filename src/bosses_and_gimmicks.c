@@ -8,10 +8,8 @@
  *           + Live Projectile & Chain-Combo Score Popup Pools!
  * ============================================================================================ */
 
-static uint8_t s_fz_phase = 0;       /* 0 = Hydraulic Crushing Pistons, 1 = 4-Orb Homing Plasma Volley */
-static uint8_t s_fz_timer = 0;
-static uint8_t s_fz_pair = 0;        /* Active pair of crushing hydraulic cylinders (`0..3`) */
-static uint8_t s_fz_egg_slot = 0;    /* Which piston (`0..3`) currently houses Dr. Eggman! */
+uint8_t g_ch1_note[4] = { 0, 0, 0, 0 };   /* sound driver state (main.c), in the place of the old FZ boss's 4 bytes: the WRAM
+                                             layout must not move, see README */
 static int16_t s_fz_ext = 0;         /* Hydraulic cylinder extension depth (`0..64` world px) */
 
 static uint8_t bg_overlap(int16_t ax, int16_t ay, int16_t aw, int16_t ah,
@@ -67,10 +65,6 @@ static void bg_solid_full_box(ActiveObj *o, int16_t half_w, int16_t half_h, uint
 void boss_and_gimmick_reset(void) BANKED {
     memset(g_projs, 0, sizeof(g_projs));
     memset(g_pops, 0, sizeof(g_pops));
-    s_fz_phase = 0;
-    s_fz_timer = 0;
-    s_fz_pair = 0;
-    s_fz_egg_slot = 1;
     s_fz_ext = 0;
     g_syz_blocks_alive = 0x03FF;
 }
@@ -299,11 +293,7 @@ void boss_check_and_update(uint8_t sonic_spinning) BANKED {
         }
 
         g_boss_active = 1;
-        s_fz_phase = 0;
-        s_fz_timer = 0;
-        s_fz_pair = 0;
-        s_fz_egg_slot = 1;
-        s_fz_ext = 0;
+                        s_fz_ext = 0;
         hw_play_bgm(g_cur_act == 18 ? BGM_FZ : BGM_BOSS);
         for (s = 0; s < MAX_ACTIVE_OBJS; s++) {
             if (!g_objs[s].active) {

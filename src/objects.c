@@ -1411,9 +1411,12 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
 
         /* --- END-OF-ACT SIGNPOST (`0x0D`) & HIDDEN BONUS POINTS (`0x7D`) --- */
         if (id == 0x7D) {
-            if (g_signpost_passed && !o->state && box_overlap(g_sonic.x, g_sonic.y, 16, 20, o->x, o->y, 16, 16)) {
-                o->state = 1;
-                spawn_score_popup(o->x, o->y, 3); /* 1,000 Hidden Bonus! */
+            /* `Bonus_ChkTouch`: 16 px each way, once per act, not after the giant ring; subtype 1 / 2 / 3 = 10000 /
+               1000 / 100 points (the popup has no 10000 glyph: it shows 1000) */
+            if (g_signpost_passed != 3 && !g_debug_active && box_overlap(g_sonic.x, g_sonic.y, 8, 8, o->x, o->y, 8, 8)) {
+                g_obj_taken[o->spawn_slot >> 3] |= (uint8_t)(1 << (o->spawn_slot & 7));
+                spawn_score_popup(o->x, o->y, o->subtype == 3 ? 0 : 3);
+                if (o->subtype == 1) add_score_points(9000);
                 hw_play_sfx(SFX_CASH);
                 o->active = 0;
             }
@@ -1427,8 +1430,8 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
             }
             if (!o->state && g_sonic.x >= o->x) {
                 o->state = 1;
-                o->timer = 104;
-                g_signpost_passed = 1;
+                o->timer = 180;                 /* `Sign_Spin`: 3 turns of 60 frames, controls still free */
+                if (!g_signpost_passed) g_signpost_passed = 1;
                 hw_play_sfx(SFX_SIGNPOST);
             }
             if (o->state == 1) {
@@ -1442,17 +1445,14 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
                 }
                 if (--o->timer == 0) {
                     o->state = 2;
-                    o->timer = 30;
                     sp_frame = 4;
                     hw_play_sfx(SFX_RING);
                 }
             } else if (o->state == 2) {
                 sp_frame = 4; /* Hold Sonic's triumphant smiling face clearly on the Goal Post! */
-                if (o->timer > 0) {
-                    if (--o->timer == 0) {
-                        g_act_clear_done = 1;
-                    }
-                }
+                /* `Sign_SonicRun`: once he lands, run him to the right edge; at once if the giant ring took him */
+                if (g_signpost_passed == 3 || g_sonic.x >= g_dyn_right_bound + 296) g_act_clear_done = 1;
+                else if (g_sonic.on_ground) g_signpost_passed = 2;
             } else {
                 sp_frame = 0; /* Dr. Eggman 24x16 oval sign before Sonic passes! */
             }
@@ -1496,32 +1496,9 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
         return 0;
         }
 
-        /* --- GIANT SPECIAL STAGE RING (`0x4B`) & STARBURST FLASH (`0x7C` — `7C Giant Ring Flash.asm`) --- */
-        if (id == 0x7C) {
-            uint8_t ang = (uint8_t)(o->timer << 4);
-            hw_put_sprite8(sx - ((hw_cos(ang) * 4) >> 8) - 4, sy - 4, SPR_TILE_STARS + (o->timer & 3), 2);
-            hw_put_sprite8(sx + ((hw_cos(ang) * 4) >> 8) - 4, sy - 4, SPR_TILE_STARS + ((o->timer + 2) & 3), 1);
-            if (--o->timer == 0) {
-                o->active = 0;
-                g_next_mode = GM_SPECIAL_STAGE;
-        return 1;
-            }
-        return 0;
-        }
+        /* --- GIANT SPECIAL STAGE RING + FLASH (`4B, 7C Giant Ring and Flash.asm`: `src/giant_ring.c`, bank 52) --- */
         if (id == 0x4B) {
-            if (g_rings >= 50) {
-                if (box_overlap(g_sonic.x, g_sonic.y, 12, 18, o->x, o->y, 16, 16)) {
-                    g_obj_taken[o->spawn_slot >> 3] |= (uint8_t)(1 << (o->spawn_slot & 7));
-                    add_score_points(1000);
-                    hw_play_sfx(SFX_GIANTRING);
-                    g_signpost_passed = 1;
-                    g_act_clear_done = 1;
-                    o->id = 0x7C;
-                    o->timer = 14;
-        return 0;
-                }
-                hw_put_sprite16(sx, sy, ZSPR_GIANTRING + (((g_frame_counter >> 2) & 3) << 2), 0x08 | 2);
-            }
+            giant_ring_step(o, sx, sy);
         return 0;
         }
 
@@ -1571,7 +1548,7 @@ void objects_update_and_draw(void) BANKED {
     if (s_pow_timer && --s_pow_timer == 0) monitor_reward(s_pow_sub);
 
     /* 1. Draw Sonic Sprite + Shield/Invincibility Halo (`hw_draw_sonic_sprite` in Bank 0) */
-    hw_draw_sonic_sprite();
+    if (g_signpost_passed != 3) hw_draw_sonic_sprite();      /* 3: he is in the giant ring */
 
     /* 1b. Guarantee CGB 10-sprites/scanline hardware priority for end-of-act Goal Post (`0x0D`) */
     if (cam_x >= g_dyn_right_bound - 320 && g_objs[0].id != 0x0D) {

@@ -9,54 +9,54 @@ Area                       Addr        Size        Decimal Bytes (Attributes)
         -----  ------            -----  ------            -----  ------    
      00000000  .__.ABS.  |    00000000  _rMBC7_SR |    00000000  _rRAMG   
      00000000  l__BASE   |    00000000  l__BSS    |    00000000  l__CABS  
-     00000000  l__CODE_0 |    00000000  l__DABS   |    00000000  l__HEADER
-     00000000  l__HEADER |    00000000  l__HEAP   |    00000000  l__HEAP_E
-     00000000  l__HRAM   |    00000000  l__LIT    |    00000000  s__CABS  
-     00000000  s__CABS0  |    00000000  s__DABS   |    00000000  s__HEADER
+     00000000  l__CODE_0 |    00000000  l__CODE_7 |    00000000  l__CODE_7
+     00000000  l__CODE_7 |    00000000  l__CODE_7 |    00000000  l__DABS  
+     00000000  l__HEADER |    00000000  l__HEADER |    00000000  l__HEAP  
+     00000000  l__HEAP_E |    00000000  l__HRAM   |    00000000  l__LIT   
+     00000000  s__CABS   |    00000000  s__CABS0  |    00000000  s__DABS  
      00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
      00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
      00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
      00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
      00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
      00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
-     00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HRAM  
-     00000000  s__HRAM12 |    00000001  b_physics |    00000001  b_physics
-     00000001  b_physics |    00000001  b_sonic_h |    00000001  l__GSFINA
+     00000000  s__HEADER |    00000000  s__HEADER |    00000000  s__HEADER
+     00000000  s__HRAM   |    00000000  s__HRAM12 |    00000001  b_physics
+     00000001  b_physics |    00000001  b_physics |    00000001  b_sonic_h
+     00000001  l__GSFINA |    00000001  l__HEADER |    00000001  l__HEADER
      00000001  l__HEADER |    00000001  l__HEADER |    00000001  l__HEADER
-     00000001  l__HEADER |    00000001  l__HEADER |    00000001  l__HEADER
-     00000001  l__HEADER |    00000002  b_hw_flus |    00000002  b_hw_ring
-     00000002  b_objects |    00000002  b_objects |    00000002  l__HEADER
-     00000002  l__HEADER |    00000002  l__HEADER |    00000003  b_screens
-     00000003  b_screens |    00000003  l__CABS0  |    00000003  l__HEADER
-     00000003  l__HRAM12 |    00000004  ___bank_e |    00000004  ___bank_e
-     00000004  ___bank_e |    00000004  b_eggman_ |    00000004  b_eggman_
-     00000004  b_eggman_ |    00000004  b_syz_pil |    00000004  b_syzp_dr
-     00000005  l__HEADER |    00000006  l__HEADER |    00000007  b_title_e
-     00000007  b_title_i |    00000007  b_title_u |    00000007  l__HEADER
-     00000008  l__HEADER |    00000008  l__HEADER |    00000009  ___bank_b
-     00000009  ___bank_p |    00000009  ___bank_s |    00000009  b_badnik_
-     00000009  b_prison_ |    00000009  b_spikes_ |    0000000C  l__GSINIT
-     00000030  b_card_go |    00000030  b_card_go |    00000030  b_card_ti
-     00000030  b_card_ti |    00000030  l__HEADER |    00000032  b_fz_boss
-     00000034  b_fz_boss |    00000060  l__HEADER |    00000079  b_zp_sbz_
-     0000007A  b_zp_syz_ |    0000007B  b_zp_obje |    0000007C  ___bank_z
-     0000007C  b_zp_lz_s |    0000007C  b_zp_swin |    0000007D  b_decor_a
-     0000007D  b_decor_s |    0000007D  b_zp_mz2_ |    0000007E  b_boss_an
-     0000007E  b_boss_ch |    0000007E  b_boss_ta |    0000007E  b_gimmick
-     0000007E  b_project |    0000007E  b_spawn_e |    0000007E  b_spawn_s
-     0000007F  ___bank_d |    0000007F  ___bank_f |    0000007F  ___bank_p
-     0000007F  ___bank_s |    0000007F  ___bank_s |    0000007F  b_add_sco
-     0000007F  b_dle_ini |    0000007F  b_dle_upd |    0000007F  b_draw_tr
-     0000007F  b_flush_v |    0000007F  b_ghz_obj |    0000007F  b_ghz_obj
-     0000007F  b_hw_fade |    0000007F  b_hw_fill |    0000007F  b_hw_load
-     0000007F  b_hw_set_ |    0000007F  b_hw_set_ |    0000007F  b_hw_step
-     0000007F  b_hw_upda |    0000007F  b_hw_upda |    0000007F  b_osc_res
-     0000007F  b_osc_ste |    0000007F  b_print_w |    0000007F  b_sonic_a
-     0000007F  b_spawn_t |    0000007F  b_sram_lo |    0000007F  b_sram_sa
-     000000AB  l__HEADER |    000000C6  l__INITIA |    000000C6  l__INITIA
-     00000200  s__CODE   |    00000472  l__HOME   |    00000678  l__CODE_6
-     00000688  l__CODE_6 |    0000073E  l__CODE_6 |    00000756  l__CODE_6
-     0000083C  l__CODE_5 |    0000085E  l__CODE_5 |    000009B4  l__CODE_5
+     00000001  l__HEADER |    00000001  l__HEADER |    00000002  b_hw_flus
+     00000002  b_hw_ring |    00000002  b_objects |    00000002  b_objects
+     00000002  l__HEADER |    00000002  l__HEADER |    00000002  l__HEADER
+     00000003  b_screens |    00000003  b_screens |    00000003  l__CABS0 
+     00000003  l__HEADER |    00000003  l__HRAM12 |    00000004  ___bank_e
+     00000004  ___bank_e |    00000004  ___bank_e |    00000004  b_eggman_
+     00000004  b_eggman_ |    00000004  b_eggman_ |    00000004  b_syz_pil
+     00000004  b_syzp_dr |    00000005  l__HEADER |    00000006  l__HEADER
+     00000007  b_title_e |    00000007  b_title_i |    00000007  b_title_u
+     00000007  l__HEADER |    00000008  l__HEADER |    00000008  l__HEADER
+     00000009  ___bank_b |    00000009  ___bank_p |    00000009  ___bank_s
+     00000009  b_badnik_ |    00000009  b_prison_ |    00000009  b_spikes_
+     0000000C  l__GSINIT |    00000030  b_card_go |    00000030  b_card_go
+     00000030  b_card_ti |    00000030  b_card_ti |    00000030  b_ssr_min
+     00000030  b_ssr_num |    00000030  b_ssr_sho |    00000030  b_ssr_whi
+     00000030  l__HEADER |    00000032  b_fz_boss |    00000034  b_emerald
+     00000034  b_emerald |    00000034  b_emerald |    00000034  b_emerald
+     00000034  b_emerald |    00000034  b_fz_boss |    00000034  b_giant_r
+     00000060  l__HEADER |    00000079  b_zp_sbz_ |    0000007A  b_zp_syz_
+     0000007B  b_zp_obje |    0000007C  ___bank_z |    0000007C  b_zp_lz_s
+     0000007C  b_zp_swin |    0000007D  b_decor_a |    0000007D  b_decor_s
+     0000007D  b_zp_mz2_ |    0000007E  b_boss_an |    0000007E  b_boss_ch
+     0000007E  b_boss_ta |    0000007E  b_gimmick |    0000007E  b_project
+     0000007E  b_spawn_e |    0000007E  b_spawn_s |    0000007F  ___bank_d
+     0000007F  ___bank_f |    0000007F  ___bank_p |    0000007F  ___bank_s
+     0000007F  ___bank_s |    0000007F  b_add_sco |    0000007F  b_dle_ini
+     0000007F  b_dle_upd |    0000007F  b_draw_tr |    0000007F  b_flush_v
+     0000007F  b_ghz_obj |    0000007F  b_ghz_obj |    0000007F  b_hw_fade
+     0000007F  b_hw_fill |    0000007F  b_hw_load |    0000007F  b_hw_set_
+     0000007F  b_hw_set_ |    0000007F  b_hw_step |    0000007F  b_hw_upda
+     0000007F  b_hw_upda |    0000007F  b_osc_res |    0000007F  b_osc_ste
+     0000007F  b_print_w |    0000007F  b_sonic_a |    0000007F  b_spawn_t
 ASxxxx Linker V03.00/V05.40 + sdld,  page 2.
 Hexadecimal  [32-Bits]
 
@@ -66,57 +66,57 @@ Area                       Addr        Size        Decimal Bytes (Attributes)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     000009B4  l__CODE_6 |    000009E5  l__CODE_1 |    00000C84  l__CODE_7
-     0000197F  l__CODE_5 |    00001C60  l__CODE_8 |    00001CC2  l__DATA  
+     0000007F  b_sram_lo |    0000007F  b_sram_sa |    000000AB  l__HEADER
+     000000C6  l__INITIA |    000000C6  l__INITIA |    00000200  s__CODE  
+     00000472  l__HOME   |    00000678  l__CODE_6 |    00000688  l__CODE_6
+     0000073E  l__CODE_6 |    00000756  l__CODE_6 |    000009E5  l__CODE_1
+     00000C84  l__CODE_7 |    00001C60  l__CODE_8 |    00001CC2  l__DATA  
      00001D46  l__CODE_1 |    00001FD0  l__CODE_7 |    00001FD0  l__CODE_7
      00001FD0  l__CODE_7 |    00002000  _rROMB0   |    00002110  l__CODE_9
-     00002130  l__CODE_8 |    00002159  l__CODE_8 |    0000218D  l__CODE_8
-     00002210  l__CODE_6 |    00002290  l__CODE_7 |    000023B4  l__CODE_5
-     00002430  l__CODE_1 |    00002461  l__CODE_4 |    00002500  l__CODE_6
-     00002500  l__CODE_6 |    0000255A  l__CODE_1 |    000027F0  l__CODE_9
-     00002849  l__CODE_1 |    00002945  l__CODE_4 |    00002970  l__CODE_8
-     00002A50  l__CODE_1 |    00002A60  l__CODE_1 |    00002B62  l__CODE_9
-     00002B70  l__CODE_8 |    00002BEA  l__CODE_1 |    00002CAC  l__CODE_1
-     00002CB2  l__CODE_1 |    00002CEF  l__CODE_1 |    00002D38  l__CODE_9
-     00002D4C  l__CODE_1 |    00002EA6  l__CODE_1 |    00002F60  l__CODE_9
+     00002130  l__CODE_8 |    00002159  l__CODE_8 |    0000217F  l__CODE_8
+     00002210  l__CODE_6 |    000023B4  l__CODE_5 |    00002430  l__CODE_1
+     00002500  l__CODE_6 |    00002500  l__CODE_6 |    0000255A  l__CODE_1
+     000027F0  l__CODE_9 |    00002849  l__CODE_1 |    00002945  l__CODE_4
+     00002970  l__CODE_8 |    000029E5  l__CODE_5 |    00002A50  l__CODE_1
+     00002A60  l__CODE_1 |    00002B62  l__CODE_9 |    00002B67  l__CODE_1
+     00002B70  l__CODE_8 |    00002CAC  l__CODE_1 |    00002CB2  l__CODE_1
+     00002CEF  l__CODE_1 |    00002D38  l__CODE_9 |    00002D4C  l__CODE_1
+     00002E4A  l__CODE_6 |    00002EA6  l__CODE_1 |    00002F60  l__CODE_9
      00003000  _rROMB1   |    00003000  l__CODE_1 |    00003000  l__CODE_1
      00003000  l__CODE_7 |    00003030  l__CODE_9 |    0000328D  l__CODE_7
      00003290  l__CODE_8 |    000032B1  l__CODE_1 |    000032C0  l__CODE_9
-     000033E0  l__CODE_8 |    000033F6  l__CODE_6 |    00003400  l__CODE_7
-     0000348C  l__CODE_1 |    000034B0  l__CODE_1 |    0000354E  l__CODE_6
-     000035C4  l__CODE_6 |    0000364C  l__CODE_1 |    00003670  l__CODE_8
-     00003699  l__CODE_7 |    000036E8  l__CODE_1 |    0000374B  l__CODE_3
-     000037C0  l__CODE_1 |    000037F2  l__CODE   |    00003806  l__CODE_2
+     00003388  l__CODE_4 |    000033E0  l__CODE_8 |    000033F6  l__CODE_6
+     00003400  l__CODE_7 |    0000348C  l__CODE_1 |    000034B0  l__CODE_1
+     0000354E  l__CODE_6 |    000035C4  l__CODE_6 |    0000364C  l__CODE_1
+     0000366F  l__CODE_3 |    00003670  l__CODE_8 |    000036E8  l__CODE_1
+     000036F7  l__CODE   |    000036FD  l__CODE_2 |    000037C0  l__CODE_1
      00003840  l__CODE_5 |    00003840  l__CODE_8 |    0000384A  l__CODE_1
-     00003850  l__CODE_8 |    0000386E  l__CODE_7 |    0000387E  l__CODE_7
-     000038D2  l__CODE_9 |    00003910  l__CODE_9 |    00003948  l__CODE_1
-     00003950  l__CODE_9 |    00003965  l__CODE_1 |    000039AE  l__CODE_1
-     000039F2  s__HOME   |    00003A00  l__CODE_2 |    00003A00  l__CODE_2
-     00003A00  l__CODE_2 |    00003A00  l__CODE_2 |    00003A00  l__CODE_3
+     00003850  l__CODE_8 |    000038D2  l__CODE_9 |    000038F7  s__HOME  
+     00003910  l__CODE_9 |    00003945  l__CODE_1 |    00003948  l__CODE_1
+     00003950  l__CODE_9 |    000039AE  l__CODE_1 |    00003A00  l__CODE_2
+     00003A00  l__CODE_2 |    00003A00  l__CODE_2 |    00003A00  l__CODE_2
      00003A00  l__CODE_3 |    00003A00  l__CODE_3 |    00003A00  l__CODE_3
-     00003A00  l__CODE_3 |    00003A00  l__CODE_3 |    00003A1F  l__CODE_1
+     00003A00  l__CODE_3 |    00003A00  l__CODE_3 |    00003A00  l__CODE_3
+     00003A1F  l__CODE_1 |    00003A20  l__CODE_4 |    00003A20  l__CODE_4
      00003A20  l__CODE_4 |    00003A20  l__CODE_4 |    00003A20  l__CODE_4
-     00003A20  l__CODE_4 |    00003A20  l__CODE_4 |    00003A20  l__CODE_4
-     00003A90  l__CODE_3 |    00003A90  l__CODE_3 |    00003A90  l__CODE_3
-     00003A90  l__CODE_3 |    00003A90  l__CODE_4 |    00003CC0  l__CODE_1
-     00003CE0  l__CODE_2 |    00003CE1  l__CODE_9 |    00003D20  l__CODE_2
-     00003D60  l__CODE_2 |    00003D80  l__CODE_1 |    00003D80  l__CODE_2
-     00003D80  l__CODE_2 |    00003DA0  l__CODE_1 |    00003DA0  l__CODE_1
-     00003DA0  l__CODE_2 |    00003DD0  l__CODE_1 |    00003DD0  l__CODE_1
-     00003DE0  l__CODE_1 |    00003E64  s__BASE   |    00003E64  s__CODE_0
-     00003E64  s__INITIA |    00003E64  s__LIT    |    00003EF0  l__CODE_1
+     00003A20  l__CODE_4 |    00003A90  l__CODE_3 |    00003A90  l__CODE_3
+     00003A90  l__CODE_3 |    00003A90  l__CODE_3 |    00003A90  l__CODE_4
+     00003AC5  l__CODE_5 |    00003AF3  l__CODE_5 |    00003C2A  l__CODE_5
+     00003CC0  l__CODE_1 |    00003CE0  l__CODE_2 |    00003CE1  l__CODE_9
+     00003D20  l__CODE_2 |    00003D60  l__CODE_2 |    00003D69  s__BASE  
+     00003D69  s__CODE_0 |    00003D69  s__INITIA |    00003D69  s__LIT   
+     00003D80  l__CODE_1 |    00003D80  l__CODE_2 |    00003D80  l__CODE_2
+     00003DA0  l__CODE_1 |    00003DA0  l__CODE_1 |    00003DA0  l__CODE_2
+     00003DD0  l__CODE_1 |    00003DD0  l__CODE_1 |    00003DE0  l__CODE_1
+     00003E2F  s__GSINIT |    00003E3B  s__GSFINA |    00003EF0  l__CODE_1
      00003EF8  l__CODE_1 |    00003F00  l__CODE_1 |    00003F20  l__CODE_4
      00003F20  l__CODE_4 |    00003F20  l__CODE_5 |    00003F20  l__CODE_5
-     00003F20  l__CODE_5 |    00003F20  l__CODE_5 |    00003F2A  s__GSINIT
-     00003F30  l__CODE_1 |    00003F36  s__GSFINA |    00003F51  l__CODE_5
-     00003FE9  l__CODE_1 |    00004000  _rMBC7_SR |    00004000  _rRAMB   
-     00008000  __VRAM    |    00008000  __VRAM800 |    00008800  __VRAM880
-     00009000  __VRAM900 |    00009800  __SCRN0   |    00009C00  __SCRN1  
-     0000A000  __SRAM    |    0000A000  _rMBC7_LA |    0000A010  _rMBC7_LA
-     0000A020  _rMBC7_AC |    0000A030  _rMBC7_AC |    0000A040  _rMBC7_AC
-     0000A050  _rMBC7_AC |    0000C000  __RAM     |    0000C000  _shadow_O
-     0000C0A0  s__DATA   |    0000D000  __RAMBANK |    0000DD62  s__BSS   
-     0000DD62  s__INITIA |    0000DE28  s__HEAP   |    0000DE28  s__HEAP_E
+     00003F20  l__CODE_5 |    00003F20  l__CODE_5 |    00003F30  l__CODE_1
+     00003F51  l__CODE_5 |    00003FAA  l__CODE_1 |    00003FE9  l__CODE_1
+     00004000  _rMBC7_SR |    00004000  _rRAMB    |    00008000  __VRAM   
+     00008000  __VRAM800 |    00008800  __VRAM880 |    00009000  __VRAM900
+     00009800  __SCRN0   |    00009C00  __SCRN1   |    0000A000  __SRAM   
+     0000A000  _rMBC7_LA |    0000A010  _rMBC7_LA |    0000A020  _rMBC7_AC
 ASxxxx Linker V03.00/V05.40 + sdld,  page 3.
 Hexadecimal  [32-Bits]
 
@@ -126,31 +126,35 @@ Area                       Addr        Size        Decimal Bytes (Attributes)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     0000E000  .STACK    |    0000FE00  __OAMRAM  |    0000FF00  _P1_REG  
-     0000FF00  __IO      |    0000FF01  _SB_REG   |    0000FF02  _SC_REG  
-     0000FF04  _DIV_REG  |    0000FF05  _TIMA_REG |    0000FF06  _TMA_REG 
-     0000FF07  _TAC_REG  |    0000FF0F  _IF_REG   |    0000FF10  _NR10_REG
-     0000FF11  _NR11_REG |    0000FF12  _NR12_REG |    0000FF13  _NR13_REG
-     0000FF14  _NR14_REG |    0000FF16  _NR21_REG |    0000FF17  _NR22_REG
-     0000FF18  _NR23_REG |    0000FF19  _NR24_REG |    0000FF1A  _NR30_REG
-     0000FF1B  _NR31_REG |    0000FF1C  _NR32_REG |    0000FF1D  _NR33_REG
-     0000FF1E  _NR34_REG |    0000FF20  _NR41_REG |    0000FF21  _NR42_REG
-     0000FF22  _NR43_REG |    0000FF23  _NR44_REG |    0000FF24  _NR50_REG
-     0000FF25  _NR51_REG |    0000FF26  _NR52_REG |    0000FF30  _AUD3WAVE
-     0000FF30  _PCM_SAMP |    0000FF30  __AUD3WAV |    0000FF40  _LCDC_REG
-     0000FF41  _STAT_REG |    0000FF42  _SCY_REG  |    0000FF43  _SCX_REG 
-     0000FF44  _LY_REG   |    0000FF45  _LYC_REG  |    0000FF46  _DMA_REG 
-     0000FF47  _BGP_REG  |    0000FF48  _OBP0_REG |    0000FF49  _OBP1_REG
-     0000FF4A  _WY_REG   |    0000FF4B  _WX_REG   |    0000FF4D  _KEY1_REG
-     0000FF4F  _VBK_REG  |    0000FF51  _HDMA1_RE |    0000FF52  _HDMA2_RE
-     0000FF53  _HDMA3_RE |    0000FF54  _HDMA4_RE |    0000FF55  _HDMA5_RE
-     0000FF56  _RP_REG   |    0000FF68  _BCPS_REG |    0000FF69  _BCPD_REG
-     0000FF6A  _OCPS_REG |    0000FF6B  _OCPD_REG |    0000FF70  _SVBK_REG
-     0000FF76  _PCM12_RE |    0000FF77  _PCM34_RE |    0000FF80  .refresh_
-     0000FF80  __HRAM    |    0000FFFF  _IE_REG   |    00014000  s__CODE_1
-     00024000  s__CODE_2 |    00034000  s__CODE_3 |    00044000  s__CODE_4
-     00054000  s__CODE_5 |    00064000  s__CODE_6 |    00074000  s__CODE_7
-     00084000  s__CODE_8 |    00094000  s__CODE_9 |    000B4000  s__CODE_1
+     0000A030  _rMBC7_AC |    0000A040  _rMBC7_AC |    0000A050  _rMBC7_AC
+     0000C000  __RAM     |    0000C000  _shadow_O |    0000C0A0  s__DATA  
+     0000D000  __RAMBANK |    0000DD62  s__BSS    |    0000DD62  s__INITIA
+     0000DE28  s__HEAP   |    0000DE28  s__HEAP_E |    0000E000  .STACK   
+     0000FE00  __OAMRAM  |    0000FF00  _P1_REG   |    0000FF00  __IO     
+     0000FF01  _SB_REG   |    0000FF02  _SC_REG   |    0000FF04  _DIV_REG 
+     0000FF05  _TIMA_REG |    0000FF06  _TMA_REG  |    0000FF07  _TAC_REG 
+     0000FF0F  _IF_REG   |    0000FF10  _NR10_REG |    0000FF11  _NR11_REG
+     0000FF12  _NR12_REG |    0000FF13  _NR13_REG |    0000FF14  _NR14_REG
+     0000FF16  _NR21_REG |    0000FF17  _NR22_REG |    0000FF18  _NR23_REG
+     0000FF19  _NR24_REG |    0000FF1A  _NR30_REG |    0000FF1B  _NR31_REG
+     0000FF1C  _NR32_REG |    0000FF1D  _NR33_REG |    0000FF1E  _NR34_REG
+     0000FF20  _NR41_REG |    0000FF21  _NR42_REG |    0000FF22  _NR43_REG
+     0000FF23  _NR44_REG |    0000FF24  _NR50_REG |    0000FF25  _NR51_REG
+     0000FF26  _NR52_REG |    0000FF30  _AUD3WAVE |    0000FF30  _PCM_SAMP
+     0000FF30  __AUD3WAV |    0000FF40  _LCDC_REG |    0000FF41  _STAT_REG
+     0000FF42  _SCY_REG  |    0000FF43  _SCX_REG  |    0000FF44  _LY_REG  
+     0000FF45  _LYC_REG  |    0000FF46  _DMA_REG  |    0000FF47  _BGP_REG 
+     0000FF48  _OBP0_REG |    0000FF49  _OBP1_REG |    0000FF4A  _WY_REG  
+     0000FF4B  _WX_REG   |    0000FF4D  _KEY1_REG |    0000FF4F  _VBK_REG 
+     0000FF51  _HDMA1_RE |    0000FF52  _HDMA2_RE |    0000FF53  _HDMA3_RE
+     0000FF54  _HDMA4_RE |    0000FF55  _HDMA5_RE |    0000FF56  _RP_REG  
+     0000FF68  _BCPS_REG |    0000FF69  _BCPD_REG |    0000FF6A  _OCPS_REG
+     0000FF6B  _OCPD_REG |    0000FF70  _SVBK_REG |    0000FF76  _PCM12_RE
+     0000FF77  _PCM34_RE |    0000FF80  .refresh_ |    0000FF80  __HRAM   
+     0000FFFF  _IE_REG   |    00014000  s__CODE_1 |    00024000  s__CODE_2
+     00034000  s__CODE_3 |    00044000  s__CODE_4 |    00054000  s__CODE_5
+     00064000  s__CODE_6 |    00074000  s__CODE_7 |    00084000  s__CODE_8
+     00094000  s__CODE_9 |    000A4000  s__CODE_1 |    000B4000  s__CODE_1
      000C4000  s__CODE_1 |    000D4000  s__CODE_1 |    000E4000  s__CODE_1
      000F4000  s__CODE_1 |    00104000  s__CODE_1 |    00114000  s__CODE_1
      00124000  s__CODE_1 |    00134000  s__CODE_1 |    00144000  s__CODE_2
@@ -173,10 +177,6 @@ Area                       Addr        Size        Decimal Bytes (Attributes)
      00454000  s__CODE_6 |    00464000  s__CODE_7 |    00474000  s__CODE_7
      00484000  s__CODE_7 |    00494000  s__CODE_7 |    004A4000  s__CODE_7
      004B4000  s__CODE_7 |    004C4000  s__CODE_7 |    004D4000  s__CODE_7
-     004E4000  s__CODE_7 |    004F4000  s__CODE_7 |    00504000  s__CODE_8
-     00514000  s__CODE_8 |    00524000  s__CODE_8 |    00534000  s__CODE_8
-     00544000  s__CODE_8 |    00554000  s__CODE_8 |    00564000  s__CODE_8
-     00574000  s__CODE_8 |    00584000  s__CODE_8 |    00594000  s__CODE_8
 ASxxxx Linker V03.00/V05.40 + sdld,  page 4.
 Hexadecimal  [32-Bits]
 
@@ -186,6 +186,10 @@ Area                       Addr        Size        Decimal Bytes (Attributes)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
+     004E4000  s__CODE_7 |    004F4000  s__CODE_7 |    00504000  s__CODE_8
+     00514000  s__CODE_8 |    00524000  s__CODE_8 |    00534000  s__CODE_8
+     00544000  s__CODE_8 |    00554000  s__CODE_8 |    00564000  s__CODE_8
+     00574000  s__CODE_8 |    00584000  s__CODE_8 |    00594000  s__CODE_8
      005A4000  s__CODE_9 |    005B4000  s__CODE_9 |    005C4000  s__CODE_9
      005D4000  s__CODE_9 |    005E4000  s__CODE_9 |    005F4000  s__CODE_9
      00604000  s__CODE_9 |    00614000  s__CODE_9 |    00624000  s__CODE_9
@@ -204,39 +208,39 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE                  00000200    000037F2 =       14322. bytes (REL,CON)
+_CODE                  00000200    000036F7 =       14071. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00000200  _safe_cop |    00000250  _safe_set |    000004AD  _hw_play_
-     00000554  _hw_play_ |    00000587  _hw_sound |    000009AF  _hw_insta
-     000009D0  _g_defaul |    00000A20  _hw_stop_ |    00000A46  _hw_start
-     00000AAF  _hw_sega_ |    00000B27  _hw_sound |    00000B99  _hw_print
-     00000BEB  _hw_clear |    00000C15  _hw_put_s |    00000C58  _hw_put_s
-     00000D4F  _hw_put_s |    00000E38  _hw_show_ |    00000F07  _hw_load_
-     00000F34  _hw_load_ |    000010D0  _hw_get_r |    0000111E  _hw_get_c
-     0000121B  _hw_map16 |    0000169B  _hw_restr |    000016A2  _hw_refre
-     00001743  _hw_strea |    000019F7  _hw_load_ |    00001E1C  _hw_load_
-     00001F67  _hw_copy_ |    00001FC5  _hw_sin   |    0000203A  _hw_cos  
-     0000203F  _hw_read_ |    000022D8  _hw_find_ |    0000238C  _hw_find_
-     00002443  _hw_floor |    00002486  _hw_ceil_ |    000024AF  _hw_rwall
-     000024D0  _hw_lwall |    000024F1  _hw_ceil_ |    00002519  _hw_wall_
-     0000259B  _hw_uploa |    00002612  _hud_flus |    00002934  _hw_step_
-     00002B4E  _hw_draw_ |    00003074  _hw_init_ |    00003098  _hw_anima
-     00003292  _hw_scan_ |    000035E6  _main     |    0000370C  _title_lc
-     000037B8  _title_ba |    000037DF  _title_is |    0000380E  _title_is
-     00003827  __divsuch |    0000382D  __modsuch |    00003836  __divusch
-     0000383F  __modusch |    0000384B  __divscha |    00003850  __modscha
-     00003857  __divsint |    00003860  __modsint |    0000386C  __divucha
-     00003871  __moducha |    00003878  __divuint |    00003881  __moduint
-     0000388D  .div8     |    0000388D  .mod8     |    00003895  .div16   
-     00003895  .mod16    |    000038CB  .divu8    |    000038CB  .modu8   
-     000038CE  .divu16   |    000038CE  .modu16   |    0000390E  _set_spri
-     00003913  _set_bkg_ |    00003916  .set_pale |    00003935  _set_spri
-     0000393A  _set_bkg_ |    0000393D  .set_pale |    00003959  __mulsuch
-     0000395C  __mulusch |    00003965  __mulscha |    0000396D  __mulint 
-     0000398C  __mulucha |    0000399E  ___memcpy |    0000399E  _memcpy  
-     000039D0  _cpu_slow |    000039EB  _cpu_fast
+     00000200  _safe_cop |    00000250  _safe_set |    0000042E  _hw_play_
+     000004D5  _hw_play_ |    000007A1  _hw_sound |    000008AB  _hw_insta
+     000008CC  _g_defaul |    0000091C  _hw_stop_ |    00000942  _hw_start
+     000009B4  _hw_sega_ |    00000A2C  _hw_sound |    00000A9E  _hw_print
+     00000AF0  _hw_clear |    00000B1A  _hw_put_s |    00000B5D  _hw_put_s
+     00000C54  _hw_put_s |    00000D3D  _hw_show_ |    00000E0C  _hw_load_
+     00000E39  _hw_load_ |    00000FD5  _hw_get_r |    00001023  _hw_get_c
+     00001120  _hw_map16 |    000015A0  _hw_restr |    000015A7  _hw_refre
+     00001648  _hw_strea |    000018FC  _hw_load_ |    00001D21  _hw_load_
+     00001E6C  _hw_copy_ |    00001ECA  _hw_sin   |    00001F3F  _hw_cos  
+     00001F44  _hw_read_ |    000021DD  _hw_find_ |    00002291  _hw_find_
+     00002348  _hw_floor |    0000238B  _hw_ceil_ |    000023B4  _hw_rwall
+     000023D5  _hw_lwall |    000023F6  _hw_ceil_ |    0000241E  _hw_wall_
+     000024A0  _hw_uploa |    00002517  _hud_flus |    00002839  _hw_step_
+     00002A53  _hw_draw_ |    00002F79  _hw_init_ |    00002F9D  _hw_anima
+     00003197  _hw_scan_ |    000034EB  _main     |    00003611  _title_lc
+     000036BD  _title_ba |    000036E4  _title_is |    00003713  _title_is
+     0000372C  __divsuch |    00003732  __modsuch |    0000373B  __divusch
+     00003744  __modusch |    00003750  __divscha |    00003755  __modscha
+     0000375C  __divsint |    00003765  __modsint |    00003771  __divucha
+     00003776  __moducha |    0000377D  __divuint |    00003786  __moduint
+     00003792  .div8     |    00003792  .mod8     |    0000379A  .div16   
+     0000379A  .mod16    |    000037D0  .divu8    |    000037D0  .modu8   
+     000037D3  .divu16   |    000037D3  .modu16   |    00003813  _set_spri
+     00003818  _set_bkg_ |    0000381B  .set_pale |    0000383A  _set_spri
+     0000383F  _set_bkg_ |    00003842  .set_pale |    0000385E  __mulsuch
+     00003861  __mulusch |    0000386A  __mulscha |    00003872  __mulint 
+     00003891  __mulucha |    000038A3  ___memcpy |    000038A3  _memcpy  
+     000038D5  _cpu_slow |    000038F0  _cpu_fast
 ASxxxx Linker V03.00/V05.40 + sdld,  page 6.
 Hexadecimal  [32-Bits]
 
@@ -414,26 +418,26 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_HOME                  000039F2    00000472 =        1138. bytes (REL,CON)
+_HOME                  000038F7    00000472 =        1138. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     000039F2  .memset_s |    000039FB  .memcpy_s |    00003A18  .display_
-     00003A18  _display_ |    00003A30  _add_TIM  |    00003A33  _set_win_
-     00003A47  _set_tile |    00003A4C  _set_bkg_ |    00003A4C  _set_win_
-     00003A54  _set_spri |    00003A84  .add_TIM  |    00003A8A  .remove_T
-     00003A8A  _remove_T |    00003A90  __modulon |    00003B2D  __divslon
-     00003C2C  __divulon |    00003CB3  .padup    |    00003CB3  _waitpadu
-     00003CC3  .jpad     |    00003CC3  _joypad   |    00003CEB  _waitpad 
-     00003CEC  .wait_pad |    00003CF3  ___sdcc_b |    00003D0D  __mullong
-     00003DF4  _set_bkg_ |    00003E08  .set_xy_w |    00003E11  .set_xy_b
-     00003E20  .set_xy_t
+     000038F7  .memset_s |    00003900  .memcpy_s |    0000391D  .display_
+     0000391D  _display_ |    00003935  _add_TIM  |    00003938  _set_win_
+     0000394C  _set_tile |    00003951  _set_bkg_ |    00003951  _set_win_
+     00003959  _set_spri |    00003989  .add_TIM  |    0000398F  .remove_T
+     0000398F  _remove_T |    00003995  __modulon |    00003A32  __divslon
+     00003B31  __divulon |    00003BB8  .padup    |    00003BB8  _waitpadu
+     00003BC8  .jpad     |    00003BC8  _joypad   |    00003BF0  _waitpad 
+     00003BF1  .wait_pad |    00003BF8  ___sdcc_b |    00003C12  __mullong
+     00003CF9  _set_bkg_ |    00003D0D  .set_xy_w |    00003D16  .set_xy_b
+     00003D25  .set_xy_t
 ASxxxx Linker V03.00/V05.40 + sdld,  page 25.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_INITIALIZER           00003E64    000000C6 =         198. bytes (REL,CON)
+_INITIALIZER           00003D69    000000C6 =         198. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
@@ -442,17 +446,17 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_GSINIT                00003F2A    0000000C =          12. bytes (REL,CON)
+_GSINIT                00003E2F    0000000C =          12. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00003F2A  gsinit   
+     00003E2F  gsinit   
 ASxxxx Linker V03.00/V05.40 + sdld,  page 27.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_GSFINAL               00003F36    00000001 =           1. bytes (REL,CON)
+_GSFINAL               00003E3B    00000001 =           1. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
@@ -508,9 +512,10 @@ _INITIALIZED           0000DD62    000000C6 =         198. bytes (REL,CON)
      0000DDB5  _g_water_ |    0000DDB7  _g_oam_ne |    0000DDB9  _g_cur_bg
      0000DDBA  _g_cur_sf |    0000DDBB  _g_sound_ |    0000DDBD  _g_sound_
      0000DDD0  _g_sega_p |    0000DDDE  _g_ring_l |    0000DDE0  _g_hud_pe
-     0000DDEF  _g_ring_f |    0000DDF0  _g_ss_rot |    0000DE0C  _g_win_fo
-     0000DE0D  _g_see_on |    0000DE0E  _g_decor_ |    0000DE1B  _g_sfx_ow
-     0000DE1C  _g_sfx_pt |    0000DE1E  _g_sfx_pr |    0000DE27  __map_til
+     0000DDEF  _g_ring_f |    0000DDF0  _g_ss_rot |    0000DE05  _g_ch1_no
+     0000DE0C  _g_win_fo |    0000DE0D  _g_see_on |    0000DE0E  _g_decor_
+     0000DE1B  _g_sfx_ow |    0000DE1C  _g_sfx_pt |    0000DE1E  _g_sfx_pr
+     0000DE27  __map_til
 ASxxxx Linker V03.00/V05.40 + sdld,  page 30.
 Hexadecimal  [32-Bits]
 
@@ -526,7 +531,7 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_1                00014000    00002BEA =       11242. bytes (REL,CON)
+_CODE_1                00014000    00002B67 =       11111. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
@@ -537,34 +542,34 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_2                00024000    00003806 =       14342. bytes (REL,CON)
+_CODE_2                00024000    000036FD =       14077. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      000241D8  _objects_ |    00024597  _hw_ring_ |    00024608  _hw_flush
-     00027269  _objects_
+     00027159  _objects_
 ASxxxx Linker V03.00/V05.40 + sdld,  page 33.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_3                00034000    0000374B =       14155. bytes (REL,CON)
+_CODE_3                00034000    0000366F =       13935. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     0003638D  _screens_ |    00036A5D  _screens_
+     0003638B  _screens_ |    0003692C  _screens_
 ASxxxx Linker V03.00/V05.40 + sdld,  page 34.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_126              007E4000    00003965 =       14693. bytes (REL,CON)
+_CODE_126              007E4000    00003945 =       14661. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     007E43A3  _boss_and |    007E463D  _spawn_en |    007E46CB  _spawn_sc
-     007E474A  _projecti |    007E50B1  _boss_che |    007E5272  _boss_tak
-     007E5581  _gimmick_
+     007E43A3  _boss_and |    007E462D  _spawn_en |    007E46BB  _spawn_sc
+     007E473A  _projecti |    007E50A1  _boss_che |    007E5252  _boss_tak
+     007E5561  _gimmick_
 ASxxxx Linker V03.00/V05.40 + sdld,  page 35.
 Hexadecimal  [32-Bits]
 
@@ -674,14 +679,14 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_8                00084000    0000218D =        8589. bytes (REL,CON)
+_CODE_8                00084000    0000217F =        8575. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00084038  _sfx_star |    00084122  _sfx_tick |    0008427A  _g_chunk_
-     0008447A  _g_visual |    0008499C  _g_acts   |    00084BE0  _g_screen
-     00084CBB  _g_specia |    00084CE5  _g_songs  |    00084E11  _sfx_gb_o
-     00084E73  _sfx_gb_b
+     00084038  _sfx_star |    00084114  _sfx_tick |    0008426C  _g_chunk_
+     0008446C  _g_visual |    0008498E  _g_acts   |    00084BD2  _g_screen
+     00084CAD  _g_specia |    00084CD7  _g_songs  |    00084E03  _sfx_gb_o
+     00084E65  _sfx_gb_b
 ASxxxx Linker V03.00/V05.40 + sdld,  page 44.
 Hexadecimal  [32-Bits]
 
@@ -713,13 +718,14 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_48               00304000    00002461 =        9313. bytes (REL,CON)
+_CODE_48               00304000    00003388 =       13192. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      003059C6  _card_tit |    00305A52  _card_tit |    00305A67  _card_got
-     00305B81  _card_got |    00305BF3  _vset_0_m |    00305F61  _vset_0_c
-     003061E1  _vset_0_c
+     00305B81  _card_got |    0030664F  _ssr_numb |    00306681  _ssr_show
+     00306976  _ssr_mini |    003069E3  _ssr_whit |    00306B1A  _vset_0_m
+     00306E88  _vset_0_c |    00307108  _vset_0_c
 ASxxxx Linker V03.00/V05.40 + sdld,  page 47.
 Hexadecimal  [32-Bits]
 
@@ -736,12 +742,14 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_52               00344000    0000197F =        6527. bytes (REL,CON)
+_CODE_52               00344000    000029E5 =       10725. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-     00344000  _fz_boss_ |    00345197  _vset_2_m |    0034547F  _vset_2_c
-     003456FF  _vset_2_c
+     00344000  _fz_boss_ |    00345197  _giant_ri |    00345EA2  _emerald_
+     00345F84  _emerald_ |    00345F94  _emerald_ |    0034605C  _emerald_
+     00346118  _emerald_ |    003461FD  _vset_2_m |    003464E5  _vset_2_c
+     00346765  _vset_2_c
 ASxxxx Linker V03.00/V05.40 + sdld,  page 49.
 Hexadecimal  [32-Bits]
 
@@ -1175,11 +1183,12 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_54               00364000    0000083C =        2108. bytes (REL,CON)
+_CODE_54               00364000    00003AC5 =       15045. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00364000  _vset_3_m |    0036433C  _vset_3_c |    003645BC  _vset_3_c
+     0036483C  _mus_86   |    00367080  _mus_8C  
 ASxxxx Linker V03.00/V05.40 + sdld,  page 92.
 Hexadecimal  [32-Bits]
 
@@ -1196,11 +1205,13 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_56               00384000    0000085E =        2142. bytes (REL,CON)
+_CODE_56               00384000    00003AF3 =       15091. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00384000  _vset_4_m |    0038435E  _vset_4_c |    003845DE  _vset_4_c
+     0038485E  _mus_81   |    00386829  _mus_84   |    003878CE  _mus_88  
+     003879CF  _mus_93  
 ASxxxx Linker V03.00/V05.40 + sdld,  page 94.
 Hexadecimal  [32-Bits]
 
@@ -1217,11 +1228,13 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_58               003A4000    000009B4 =        2484. bytes (REL,CON)
+_CODE_58               003A4000    00003C2A =       15402. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      003A4000  _vset_5_m |    003A44B4  _vset_5_c |    003A4734  _vset_5_c
+     003A49B4  _mus_82   |    003A5965  _mus_85   |    003A6773  _mus_89  
+     003A6F7B  _mus_8D  
 ASxxxx Linker V03.00/V05.40 + sdld,  page 96.
 Hexadecimal  [32-Bits]
 
@@ -1238,11 +1251,14 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_60               003C4000    000009B4 =        2484. bytes (REL,CON)
+_CODE_60               003C4000    00002E4A =       11850. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      003C4000  _vset_6_m |    003C44B4  _vset_6_c |    003C4734  _vset_6_c
+     003C49B4  _mus_83   |    003C5529  _mus_87   |    003C5BBE  _mus_8A  
+     003C5F5E  _mus_8E   |    003C6205  _mus_8F   |    003C6511  _mus_90  
+     003C69C0  _mus_92  
 ASxxxx Linker V03.00/V05.40 + sdld,  page 98.
 Hexadecimal  [32-Bits]
 
@@ -1422,55 +1438,12 @@ Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
 --------------------       ----        ----        ------- ----- ------------
-_CODE_76               004C4000    0000387E =       14462. bytes (REL,CON)
-
-        Value  Global            Value  Global            Value  Global    
-        -----  ------            -----  ------            -----  ------    
-     004C4000  _mus_81   |    004C5C72  _mus_82   |    004C6B2F  _mus_83  
-ASxxxx Linker V03.00/V05.40 + sdld,  page 114.
-Hexadecimal  [32-Bits]
-
-Area                       Addr        Size        Decimal Bytes (Attributes)
---------------------       ----        ----        ------- ----- ------------
-_CODE_77               004D4000    00002290 =        8848. bytes (REL,CON)
-
-        Value  Global            Value  Global            Value  Global    
-        -----  ------            -----  ------            -----  ------    
-     004D4000  _mus_84   |    004D518B  _mus_85  
-ASxxxx Linker V03.00/V05.40 + sdld,  page 115.
-Hexadecimal  [32-Bits]
-
-Area                       Addr        Size        Decimal Bytes (Attributes)
---------------------       ----        ----        ------- ----- ------------
-_CODE_78               004E4000    00003699 =       13977. bytes (REL,CON)
-
-        Value  Global            Value  Global            Value  Global    
-        -----  ------            -----  ------            -----  ------    
-     004E4000  _mus_86   |    004E65D7  _mus_87   |    004E6B9D  _mus_88  
-     004E6C1F  _mus_89   |    004E7230  _mus_8A   |    004E7387  _mus_8B  
-ASxxxx Linker V03.00/V05.40 + sdld,  page 116.
-Hexadecimal  [32-Bits]
-
-Area                       Addr        Size        Decimal Bytes (Attributes)
---------------------       ----        ----        ------- ----- ------------
-_CODE_79               004F4000    0000386E =       14446. bytes (REL,CON)
-
-        Value  Global            Value  Global            Value  Global    
-        -----  ------            -----  ------            -----  ------    
-     004F4000  _mus_8C   |    004F441E  _mus_8D   |    004F4BFE  _mus_8E  
-     004F4CF1  _mus_8F   |    004F4E76  _mus_90   |    004F5028  _mus_91  
-     004F6E83  _mus_92   |    004F77D9  _mus_93  
-ASxxxx Linker V03.00/V05.40 + sdld,  page 117.
-Hexadecimal  [32-Bits]
-
-Area                       Addr        Size        Decimal Bytes (Attributes)
---------------------       ----        ----        ------- ----- ------------
 _CODE_80               00504000    00002159 =        8537. bytes (REL,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00504000  _all_sfx_
-ASxxxx Linker V03.00/V05.40 + sdld,  page 118.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 114.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1481,7 +1454,7 @@ _CODE_81               00514000    00002130 =        8496. bytes (REL,CON)
         -----  ------            -----  ------            -----  ------    
      00514000  _sega_wav |    00515A30  _kick_wav |    00515BB0  _snare_wa
      00515D30  _timp_wav
-ASxxxx Linker V03.00/V05.40 + sdld,  page 119.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 115.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1491,7 +1464,7 @@ _CODE_82               00524000    000033E0 =       13280. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00524000  _s1_asset |    00525CD0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 120.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 116.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1501,7 +1474,7 @@ _CODE_83               00534000    00001C60 =        7264. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00534000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 121.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 117.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1511,7 +1484,7 @@ _CODE_84               00544000    00002970 =       10608. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00544000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 122.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 118.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1523,7 +1496,7 @@ _CODE_85               00554000    00003670 =       13936. bytes (REL,CON)
      00554000  _s1_asset |    00556A90  _s1_asset |    00556B70  _s1_asset
      00556C50  _s1_asset |    00556D70  _s1_asset |    00556E90  _s1_asset
      00556FB0  _s1_asset |    00557090  _s1_asset |    005571B0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 123.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 119.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1536,7 +1509,7 @@ _CODE_86               00564000    00002B70 =       11120. bytes (REL,CON)
      005653D0  _s1_asset |    00565A90  _s1_asset |    00565D30  _s1_asset
      00565F80  _s1_asset |    00566160  _s1_asset |    00566760  _s1_asset
      00566920  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 124.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 120.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1549,7 +1522,7 @@ _CODE_87               00574000    00003840 =       14400. bytes (REL,CON)
      00575FE0  _s1_asset |    005762D0  _s1_asset |    00576560  _s1_asset
      005767F0  _s1_asset |    00576D90  _s1_asset |    00577100  _s1_asset
      00577200  _s1_asset |    00577400  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 125.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 121.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1566,7 +1539,7 @@ _CODE_88               00584000    00003290 =       12944. bytes (REL,CON)
      005864B0  _s1_asset |    005865D0  _s1_asset |    005866B0  _s1_asset
      005868D0  _s1_asset |    00586E10  _s1_asset |    00586ED0  _s1_asset
      00587050  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 126.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 122.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1582,7 +1555,7 @@ _CODE_89               00594000    00003850 =       14416. bytes (REL,CON)
      00596290  _s1_asset |    00596410  _s1_asset |    00596590  _s1_asset
      00596610  _s1_asset |    00596F10  _s1_asset |    00597010  _s1_asset
      00597490  _s1_asset |    00597530  _s1_asset |    005976D0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 127.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 123.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1600,7 +1573,7 @@ _CODE_90               005A4000    00003950 =       14672. bytes (REL,CON)
      005A6C20  _s1_asset |    005A6EA0  _s1_asset |    005A71B0  _s1_asset
      005A7370  _s1_asset |    005A7470  _s1_asset |    005A74F0  _s1_asset
      005A7570  _s1_asset |    005A7830  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 128.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 124.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1616,7 +1589,7 @@ _CODE_91               005B4000    00003910 =       14608. bytes (REL,CON)
      005B6E10  _s1_asset |    005B7320  _s1_asset |    005B73B0  _s1_asset
      005B74B0  _s1_asset |    005B75D0  _s1_asset |    005B7660  _s1_asset
      005B76F0  _s1_asset |    005B7780  _s1_asset |    005B7810  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 129.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 125.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1630,7 +1603,7 @@ _CODE_92               005C4000    00003030 =       12336. bytes (REL,CON)
      005C5380  _s1_asset |    005C5410  _s1_asset |    005C54A0  _s1_asset
      005C5530  _s1_asset |    005C55B0  _s1_asset |    005C56B0  _s1_asset
      005C5790  _s1_asset |    005C5850  _s1_asset |    005C6050  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 130.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 126.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1644,7 +1617,7 @@ _CODE_93               005D4000    000032C0 =       12992. bytes (REL,CON)
      005D6690  _s1_asset |    005D6950  _s1_asset |    005D6B90  _s1_asset
      005D6BF0  _s1_asset |    005D6CE0  _s1_asset |    005D6DE0  _s1_asset
      005D7190  _s1_asset |    005D71C0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 131.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 127.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1677,7 +1650,7 @@ _CODE_94               005E4000    000038D2 =       14546. bytes (REL,CON)
      005E72E2  _s1_asset |    005E73FC  _s1_asset |    005E74FE  _s1_asset
      005E759C  _s1_asset |    005E7616  _s1_asset |    005E76BA  _s1_asset
      005E774C  _s1_asset |    005E782E  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 132.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 128.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1692,7 +1665,7 @@ _CODE_95               005F4000    00002B62 =       11106. bytes (REL,CON)
      005F485C  _s1_asset |    005F4918  _s1_asset |    005F4A1C  _s1_asset
      005F4B76  _s1_asset |    005F4BB0  _s1_asset |    005F4BEA  _s1_asset
      005F59A2  _s1_asset |    005F5FC2  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 133.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 129.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1702,7 +1675,7 @@ _CODE_96               00604000    00002D38 =       11576. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00604000  _s1_asset |    006052D0  _s1_asset |    00605FC0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 134.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 130.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1712,7 +1685,7 @@ _CODE_97               00614000    00002110 =        8464. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00614000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 135.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 131.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1722,7 +1695,7 @@ _CODE_98               00624000    000027F0 =       10224. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00624000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 136.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 132.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1732,7 +1705,7 @@ _CODE_99               00634000    00002F60 =       12128. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00634000  _s1_asset |    006357C0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 137.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 133.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1742,7 +1715,7 @@ _CODE_100              00644000    00002A50 =       10832. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00644000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 138.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 134.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1752,7 +1725,7 @@ _CODE_101              00654000    00002A60 =       10848. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00654000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 139.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 135.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1762,7 +1735,7 @@ _CODE_102              00664000    00002430 =        9264. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00664000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 140.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 136.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1772,7 +1745,7 @@ _CODE_103              00674000    000034B0 =       13488. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00674000  _s1_asset |    006763B0  _s1_asset |    006764B0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 141.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 137.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1786,7 +1759,7 @@ _CODE_104              00684000    0000384A =       14410. bytes (REL,CON)
      0068583E  _s1_asset |    00685A32  _s1_asset |    00685B8E  _s1_asset
      00685BA0  _s1_asset |    006860AA  _s1_asset |    00686668  _s1_asset
      00686D22  _s1_asset |    006873DC  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 142.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 138.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1799,7 +1772,7 @@ _CODE_105              00694000    000039AE =       14766. bytes (REL,CON)
      00694D98  _s1_asset |    0069535C  _s1_asset |    006956C8  _s1_asset
      00695A34  _s1_asset |    00695EDE  _s1_asset |    00696454  _s1_asset
      00696B92  _s1_asset |    006972D0  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 143.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 139.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1815,7 +1788,7 @@ _CODE_106              006A4000    00002CAC =       11436. bytes (REL,CON)
      006A6AF2  _s1_asset |    006A6B3C  _s1_asset |    006A6B7A  _s1_asset
      006A6BAC  _s1_asset |    006A6BDE  _s1_asset |    006A6C10  _s1_asset
      006A6C42  _s1_asset |    006A6C74  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 144.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 140.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1825,7 +1798,7 @@ _CODE_107              006B4000    00003000 =       12288. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      006B4000  _s1_asset |    006B5000  _s1_asset |    006B6000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 145.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 141.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1835,7 +1808,7 @@ _CODE_108              006C4000    00003000 =       12288. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      006C4000  _s1_asset |    006C5000  _s1_asset |    006C6000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 146.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 142.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1857,7 +1830,7 @@ _CODE_109              006D4000    00002D4C =       11596. bytes (REL,CON)
      006D6070  _s1_asset |    006D6074  _s1_asset |    006D6078  _s1_asset
      006D607C  _s1_asset |    006D6080  _s1_asset |    006D6084  _s1_asset
      006D6088  _s1_asset |    006D608C  _s1_asset |    006D694C  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 147.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 143.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1867,7 +1840,7 @@ _CODE_110              006E4000    0000348C =       13452. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      006E4000  _s1_asset |    006E6000  _s1_asset |    006E6A40  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 148.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 144.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1877,7 +1850,7 @@ _CODE_111              006F4000    000032B1 =       12977. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      006F4000  _s1_asset |    006F45D8  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 149.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 145.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1887,7 +1860,7 @@ _CODE_112              00704000    00002CB2 =       11442. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00704000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 150.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 146.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1897,7 +1870,7 @@ _CODE_113              00714000    00002EA6 =       11942. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00714000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 151.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 147.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1907,7 +1880,7 @@ _CODE_114              00724000    0000255A =        9562. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00724000  _s1_asset |    007255D9  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 152.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 148.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1917,7 +1890,7 @@ _CODE_115              00734000    000037C0 =       14272. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00734000  _s1_asset |    00736385  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 153.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 149.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1927,7 +1900,7 @@ _CODE_116              00744000    00001D46 =        7494. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00744000  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 154.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 150.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1937,7 +1910,7 @@ _CODE_117              00754000    0000364C =       13900. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00754000  _s1_asset |    00755D8D  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 155.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 151.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1947,7 +1920,7 @@ _CODE_118              00764000    00002849 =       10313. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00764000  _s1_asset |    007655D1  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 156.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 152.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1958,7 +1931,7 @@ _CODE_119              00774000    000036E8 =       14056. bytes (REL,CON)
         -----  ------            -----  ------            -----  ------    
      00774000  _s1_asset |    007754E2  _s1_asset |    007768D3  _s1_asset
      0077756B  _s1_asset
-ASxxxx Linker V03.00/V05.40 + sdld,  page 157.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 153.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1968,7 +1941,17 @@ _CODE_120              00784000    000009E5 =        2533. bytes (REL,CON)
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
      00784000  _s1_asset |    007843A5  _title_st |    007843F5  _title_st
-ASxxxx Linker V03.00/V05.40 + sdld,  page 158.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 154.
+Hexadecimal  [32-Bits]
+
+Area                       Addr        Size        Decimal Bytes (Attributes)
+--------------------       ----        ----        ------- ----- ------------
+_CODE_10               000A4000    00003FAA =       16298. bytes (REL,CON)
+
+        Value  Global            Value  Global            Value  Global    
+        -----  ------            -----  ------            -----  ------    
+     000A4000  _mus_8B   |    000A46DC  _mus_91  
+ASxxxx Linker V03.00/V05.40 + sdld,  page 155.
 Hexadecimal  [32-Bits]
 
 Area                       Addr        Size        Decimal Bytes (Attributes)
@@ -1977,7 +1960,7 @@ _HEADER_TIM0           00000000    00000008 =           8. bytes (ABS,CON)
 
         Value  Global            Value  Global            Value  Global    
         -----  ------            -----  ------            -----  ------    
-ASxxxx Linker V03.00/V05.40 + sdld,  page 159.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 156.
 
 Files Linked                              [ module(s) ]
 
@@ -2007,6 +1990,8 @@ obj/src_cards.o                           [ cards ]
 obj/src_syz_pillar.o                      [ syz_pillar ]
 obj/src_fz_boss.o                         [ fz_boss ]
 obj/src_fz_boss_art.o                     [ fz_boss_art ]
+obj/src_giant_ring.o                      [ giant_ring ]
+obj/src_ssr_card.o                        [ ssr_card ]
 obj/gen_bank_004_common.o                 [ bank_004_common ]
 obj/gen_bank_005_physics.o                [ bank_005_physics ]
 obj/gen_bank_006_sonic0.o                 [ bank_006_sonic0 ]
@@ -2126,6 +2111,11 @@ obj/gen_bank_120.o                        [ bank_120 ]
 obj/gen_bank_124_supplement.o             [ bank_124_supplement ]
 obj/gen_bank_125_supplement.o             [ bank_125_supplement ]
 obj/gen_decor.o                           [ decor ]
+obj/gen_music_b010.o                      [ music_b010 ]
+obj/gen_music_b054.o                      [ music_b054 ]
+obj/gen_music_b056.o                      [ music_b056 ]
+obj/gen_music_b058.o                      [ music_b058 ]
+obj/gen_music_b060.o                      [ music_b060 ]
 obj/gen_sfx_gb.o                          [ sfx_gb ]
 obj/gen_title_b007.o                      [ title_b007 ]
 obj/gen_title_b011.o                      [ title_b011 ]
@@ -2195,13 +2185,13 @@ Libraries Linked                          [ object file ]
 /opt/gbdk/lib/gb/gb.lib                   [ set_bk_t.o ]
 /opt/gbdk/lib/gb/gb.lib                   [ set_xy_t.o ]
 
-ASxxxx Linker V03.00/V05.40 + sdld,  page 160.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 157.
 
 User Base Address Definitions
 
 _DATA=0xC0A0
 _CODE=0x0200
-ASxxxx Linker V03.00/V05.40 + sdld,  page 161.
+ASxxxx Linker V03.00/V05.40 + sdld,  page 158.
 
 User Global Definitions
 

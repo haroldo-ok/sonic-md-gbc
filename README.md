@@ -8,6 +8,61 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 000000000000000000000. Original Special Stage Results, Clear Ring Sound, New Music Arranger (2026-12-24)
+
+- **The special stage results screen is the original's** (objects `$7E` / `$7F`): white background, teal header over the
+  yellow oval, green SCORE / RING BONUS / CONTINUE, the emeralds you hold. Art: `tools/ssr_card.py` ->
+  `generated/ssr_card.h` (115 tiles), code: `src/ssr_card.c` (bank 48).
+  - The header slides in from the left and the tallies from the right; 3 seconds later the ring bonus counts at 100 points
+    a frame with the blips and the "ka-ching"; 3 more seconds, the special stage sound, and the screen fades to white.
+  - With 50 rings the CONTINUE line is shown, then its jingle plays and mini Sonic taps his foot for 6 seconds.
+- **A ring caught during a jump can be heard.** The jump sound and the ring both play on CH2, and the ring's notes were
+  dropped until the jump sound ended, so its loud start was lost (most noticeable at the start of the special stage). The
+  newest effect now takes the channel. Same for every other effect started during the jump sound.
+- **All 19 songs have a new arrangement**, made by `tools/music_gbc.py` from a model of the original driver and FM chip
+  (`tools/music_smps.py`, `tools/md_fm.c`) instead of `compile_smps_song`:
+  - each note's volume envelope is fitted to the FM voice (pluck, sustain, release); before, every note had the same decay;
+  - the duty cycle follows the brightness of the voice, vibrato and detune come from the driver;
+  - parts are chosen per song: the melody keeps CH1, chords are fast arpeggios on CH2 (the special stage used to play
+    a bass part as its melody);
+  - the bass has a wave made from that song's own bass voice, and follows its volume;
+  - kick, snare and timpani have a pitch drop on CH3 and a moving noise colour on CH4.
+- **Music makes way for sound effects:** while one plays, the melody and the bass drop to about half, held notes included
+  (`music_step`, `duck` in `src/main.c`).
+- **Measured** (PyBoy, 30 s a song, against the FM render): pitch-class match GHZ 0.87 -> 0.88, MZ 0.90 -> 0.94,
+  SYZ 0.89 -> 0.93, LZ 0.87 -> 0.93, SLZ 0.88 -> 0.92, SBZ 0.85 -> 0.90, special stage 0.72 -> 0.75.
+- **Stream:** register-level commands with repeats (`$80 lo hi n`), 63 KB in banks 10, 54, 56, 58, 60. The old streams are
+  gone. No WRAM was added: the driver reuses the old drum variables and 4 bytes of the old Final Zone boss.
+- **Tests:** `test_special_stage_results_screen`, `test_ring_is_heard_while_the_jump_sound_plays`; the song audit reads the
+  new format.
+
+### 00000000000000000000. Giant Rings Enter the Special Stage, Chaos Emeralds on Screen (2026-12-21)
+
+- **Giant rings (object `$4B` / `$7C`) lead to the special stage again**, in all 10 acts that have one.
+  - The bug: touching the ring set `g_act_clear_done` at once, so the act results started before the flash could switch
+    to the special stage, and nothing remembered that the ring had been taken. The controls were also taken away the
+    moment Sonic passed the signpost, so he could not jump to the ring behind it.
+  - Order as in the original: ring -> flash -> "SONIC HAS PASSED" -> special stage -> its results -> next act
+    (`f_bigring`, `Got_ChkSS`).
+  - `g_signpost_passed` is now 1 (sign spinning, Sonic free), 2 (`Sign_SonicRun`: controls taken, he runs right) or
+    3 (in the giant ring). The sign spins for 180 frames instead of 104, and the act ends when Sonic reaches the right
+    edge.
+  - The ring shows with 50+ rings and fewer than 6 emeralds. It no longer gives 1000 points.
+- **The ring is drawn at true half scale** (32x32; it was 16x16), with the original 8-frame flash. Art:
+  `tools/giant_ring.py` -> `generated/giant_ring.h`, 55 tiles loaded into OBJ bank-1 slots 68..122 when the ring comes on
+  screen. Code: `src/giant_ring.c` (bank 52).
+- **Chaos emeralds, from the original art, in their six colours:**
+  - special stage results: the ones you hold (was a row of `$` / `-` characters);
+  - ending with all six: they leave Sonic's hands, circle him faster and faster, and vanish in a white flash;
+  - TRY AGAIN: Eggman juggles the ones you missed; END: all six circle. Both are now text on black, as the original
+    (they used star sparkles over a red card).
+- The hidden bonus points behind the signpost (object `$7D`) pay once per act, 10000 / 1000 / 100 by subtype, as in the
+  original. They respawned and paid 1000 each time Sonic crossed them.
+- A new game starts with no emeralds (`PlayLevel`); they used to survive a game over.
+- **Tests:** `test_giant_ring_leads_to_special_stage` (played with the pad in GHZ1; also 49 rings and 6 emeralds: no
+  ring), `test_all_six_chaos_emeralds_can_be_collected`.
+- Build note: the delivered ROMs are built with GBDK-2020 4.4.0. With 4.3.0, bank 0 overflows by 5 bytes.
+
 ### 0000000000000000000. Final Zone Boss Rebuilt from the Original (2026-12-14)
 
 - **The Final Zone fight now follows objects `$85` / `$84` / `$86` of the original** (`85 Boss - Final.asm`,

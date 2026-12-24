@@ -595,13 +595,13 @@ static void ss_items_solid(void) {
     }
 }
 
-/* `WhiteOut_ToWhite`-like fade of the special stage BG palettes 0..6, step 0..15 */
-static void ss_white_fade(uint8_t step) {
+/* `WhiteOut_ToWhite`-like fade of BG palettes 0..6, step 0 (the palettes themselves) .. 15 */
+static void white_fade(const uint16_t *pals, uint8_t step) {
     uint16_t buf[28];
     uint8_t i;
     if (step > 15) step = 15;
     for (i = 0; i < 28; i++) {
-        uint16_t c = ss_pals[i];
+        uint16_t c = pals[i];
         uint8_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
         r = (uint8_t)(r + (((31 - r) * step) >> 4));
         g = (uint8_t)(g + (((31 - g) * step) >> 4));
@@ -734,27 +734,12 @@ void screens_init_mode(uint8_t mode) BANKED {
         ss_render_rotating_viewport_field(2);
         ss_render_rotating_viewport_field(3);
     } else if (mode == GM_SS_RESULTS) {
-        uint8_t e, cnt = 0;
-        char em_buf[21];
-        for (e = 0; e < 6; e++) if (g_emeralds & (1 << e)) cnt++;
         g_ring_bonus = g_rings * 100U;
-        set_bkg_palette(7, 1, s_ui_pal);
-        hw_show_transition_card(
-            /* `Map_SSR` texts: "CHAOS EMERALDS" after a pick-up, "SONIC GOT THEM ALL" with 6, else "SPECIAL STAGE" */
-            (cnt >= 6) ? "SONIC GOT" : (g_ss_got_emerald ? "CHAOS EMERALDS" : "SPECIAL STAGE"),
-            (cnt >= 6) ? "THEM ALL" : "",
-            0
-        );
-        memcpy(em_buf, "EMERALDS  $$$$$$    ", 20);
-        em_buf[20] = '\0';
-        for (e = 0; e < 6; e++) {
-            em_buf[10 + e] = (g_emeralds & (1 << e)) ? '$' : '-';
-        }
-        hw_print_win(1, 13, em_buf);
-        hw_print_win(2, 14, "SCORE");
-        hw_print_win(2, 15, "RING BONUS");
         hw_play_bgm(BGM_ACTCLEAR);
-        sram_save_progress();
+        ssr_show();
+        s_mode_timer = sys_time + 180U;          /* `SSR_Wait`: 3 s before the tally */
+        g_act_clear_done = 1;                    /* 1 waiting / counting, 2 wait before leaving, 3 before the continue,
+                                                    4 mini Sonic shown */
     } else if (mode == GM_CONTINUE) {
         set_bkg_palette(7, 1, s_ui_pal);
         hw_show_transition_card("CONTINUE", "PRESS START", 0);
@@ -770,11 +755,12 @@ void screens_init_mode(uint8_t mode) BANKED {
         hw_load_act(19);
         hw_play_bgm(BGM_ENDING);
         if ((g_emeralds & 0x3F) == 0x3F) {
-            hw_print_win(0, 0, "ALL 6 EMERALDS OK!  ");
-            hw_print_win(0, 1, "THANK YOU FOR PLAY! ");
+            emerald_load_sprites(0);
+            hw_print_win(0, 0, "GOT ALL 6 EMERALDS  ");
+            hw_print_win(0, 1, "THANKS FOR PLAYING  ");
         } else {
             hw_print_win(0, 0, "SONIC THE HEDGEHOG  ");
-            hw_print_win(0, 1, "EGGMAN: TRY AGAIN!  ");
+            hw_print_win(0, 1, "EGGMAN  TRY AGAIN   ");
         }
     } else if (mode == GM_CREDITS) {
         s_cred_idx = 0;
@@ -787,12 +773,15 @@ void screens_init_mode(uint8_t mode) BANKED {
         WY_REG = 128;
         hw_play_bgm(BGM_CREDITS);
     } else if (mode == GM_TRY_AGAIN) {
-        set_bkg_palette(7, 1, s_ui_pal);
-        if ((g_emeralds & 0x3F) == 0x3F) {
-            hw_show_transition_card("SONIC THE HEDGEHOG", "END", 0);
-        } else {
-            hw_show_transition_card("TRY AGAIN", "COLLECT 6 EMERALDS", 0);
-        }
+        /* `TryAgainEnd`: the text on a plain black screen, Eggman and the emeralds are sprites */
+        hw_load_win_font();
+        set_bkg_palette(6, 2, s_ls_pal);
+        hw_fill_win_rect(0, 0, 20, 18, 80);
+        WX_REG = 7;
+        WY_REG = 0;
+        emerald_load_sprites(1);
+        if ((g_emeralds & 0x3F) == 0x3F) hw_print_win(8, 4, "END");
+        else hw_print_win(5, 4, "TRY AGAIN");
     }
 }
 
@@ -858,6 +847,8 @@ void screens_update_mode(uint8_t mode) BANKED {
                 g_score = 0;
                 g_rings = 0;
                 g_lives = 3;
+                g_emeralds = 0;                 /* `PlayLevel`: a new game starts with no emeralds */
+                g_cur_ss = 0;
                 g_cur_act = 0;
                 g_next_mode = GM_LEVEL;
             }
@@ -923,6 +914,8 @@ void screens_update_mode(uint8_t mode) BANKED {
             g_lives = 3;
             hw_play_sfx(SFX_RING);
             if (s_ls_sel < 19) {
+                g_emeralds = 0;                 /* `PlayLevel` */
+                g_cur_ss = 0;
                 g_cur_act = s_ls_sel;
                 g_next_mode = GM_LEVEL;
                 return;
@@ -1024,7 +1017,10 @@ void screens_update_mode(uint8_t mode) BANKED {
         }
         if ((int16_t)(sys_time - s_mode_timer) >= 0) {
             g_checkpoint_active = 0;
-            if (g_cur_act < 18) {
+            if (g_signpost_passed == 3) {                    /* `Got_ChkSS` (`f_bigring`): special stage first; its */
+                hw_play_sfx(SFX_ENTERSPEC);                  /* results screen moves on to the next act */
+                g_next_mode = GM_SPECIAL_STAGE;
+            } else if (g_cur_act < 18) {
                 g_cur_act++;
                 g_next_mode = GM_LEVEL;
             } else {
@@ -1043,7 +1039,7 @@ void screens_update_mode(uint8_t mode) BANKED {
         ss_sonic_step();
         ss_animate_blocks();
         if (s_ss_exit == 2) {                       /* `SS_Finish`: one second fading to white, then results */
-            if (!(s_mode_timer & 3U)) ss_white_fade((uint8_t)(s_mode_timer >> 2));   /* only when it steps */
+            if (!(s_mode_timer & 3U)) white_fade(ss_pals, (uint8_t)(s_mode_timer >> 2));   /* only when it steps */
             if (++s_mode_timer >= 60U) {
                 g_next_mode = GM_SS_RESULTS;
                 return;
@@ -1071,26 +1067,46 @@ void screens_update_mode(uint8_t mode) BANKED {
 
     /* 7. Special Stage Results Screen (`GM_SS_RESULTS` — `7E Special Stage Results.asm`) */
     if (mode == GM_SS_RESULTS) {
-        if (g_ring_bonus > 0) {
-            /* `SSR_RingBonus`: 10 points a frame (one pass of this loop = 2 frames) */
-            if (g_ring_bonus >= 20) { g_ring_bonus -= 20; g_score += 20; }
-            else { g_score += g_ring_bonus; g_ring_bonus = 0; }
-            if (g_joy_pressed & (J_START | J_A)) {
-                g_score += g_ring_bonus;
+        /* timed in VBlanks (`sys_time`), like the end-of-act card */
+        uint8_t skip = (uint8_t)(g_joy_pressed & (J_START | J_A));
+        if (g_act_clear_done == 4) ssr_mini_sonic();
+        if (g_act_clear_done == 1) {
+            uint8_t changed = 0;
+            if (skip) {
+                add_score_points(g_ring_bonus);
                 g_ring_bonus = 0;
+                changed = 1;
+                s_mode_timer = sys_time;
             }
-            if (g_ring_bonus == 0) hw_play_sfx(SFX_CASH);
-        } else {
-            s_mode_timer++;
-            if (s_mode_timer >= 90 || (g_joy_pressed & (J_START | J_A))) {
+            while ((int16_t)(sys_time - s_mode_timer) >= 0) {
+                if (g_ring_bonus) {                          /* `SSR_RingBonus`: 100 points a frame */
+                    g_ring_bonus -= 100;
+                    add_score_points(100);
+                    changed = 1;
+                    if ((s_mode_timer & 3) == 0) hw_play_sfx(SFX_SWITCH);
+                    s_mode_timer++;
+                } else {
+                    hw_play_sfx(SFX_CASH);
+                    sram_save_progress();
+                    g_act_clear_done = g_rings >= 50 ? 3 : 2;
+                    s_mode_timer = sys_time + (g_rings >= 50 ? 60U : 180U);
+                    break;
+                }
+            }
+            if (changed) ssr_numbers();
+        } else if (skip || (int16_t)(sys_time - s_mode_timer) >= 0) {
+            if (g_act_clear_done == 3) {                     /* `SSR_Continue` */
+                hw_play_sfx(SFX_CONTINUE);
+                g_act_clear_done = 4;
+                s_mode_timer = sys_time + 360U;
+            } else {
+                hw_play_sfx(SFX_ENTERSPEC);
+                ssr_white_out();
                 g_checkpoint_active = 0;
                 if (g_cur_act < 18) g_cur_act++;
                 g_next_mode = GM_LEVEL;
-                return;
             }
         }
-        write_u32_win(17, 14, g_score, 7);
-        write_u32_win(17, 15, g_ring_bonus, 5);
         return;
     }
 
@@ -1126,16 +1142,35 @@ void screens_update_mode(uint8_t mode) BANKED {
             g_sonic.anim = ANI_RUN;
         } else {
             g_sonic.anim = ANI_WAIT;
-            if ((g_emeralds & 0x3F) != 0x3F) {
+            if ((g_emeralds & 0x3F) == 0x3F) {
+                /* Good ending (`EndSonic` / `EndChaos`): the emeralds leave Sonic's hands and circle ever faster above
+                   him, the screen flashes white and they are gone */
+                uint16_t t = s_mode_timer - 180U;
+                if (t < 346U) {
+                    uint8_t up = t > 48U ? 24 : (uint8_t)(t >> 1);
+                    g_sonic.anim = ANI_LOOKUP;
+                    emerald_circle((g_sonic.x - g_cam_x) >> 1, ((g_sonic.y - g_cam_y) >> 1) - up, t, 0);
+                }
+                if (t == 270U) {                         /* palette 7 (text, bottom cells) goes white with the rest */
+                    uint16_t w[4];
+                    w[0] = w[1] = w[2] = w[3] = 0x7FFF;
+                    set_bkg_palette(7, 1, w);
+                } else if (t == 380U) hw_set_hud_palette(g_ram_vset.bg_pal[0]);
+                if (t >= 256U && t <= 286U) {
+                    if (!(t & 1U)) white_fade(g_ram_vset.bg_pal, (uint8_t)((t - 256U) >> 1));
+                } else if (t >= 346U && t <= 406U) {
+                    if (!(t & 3U)) white_fade(g_ram_vset.bg_pal, (uint8_t)((406U - t) >> 2));
+                }
+            } else {
                 /* Eggman juggling uncollected Chaos Emeralds (`8B Try Again & End Eggman.asm`)! */
                 eggman_draw(126, 68 - ((s_mode_timer >> 2) & 3), 0);
             }
         }
-        hw_step_palette_cycle();
+        if (s_mode_timer < 436U || s_mode_timer > 586U) hw_step_palette_cycle();    /* not over the white flash */
         hw_step_sonic_anim();
         hw_draw_sonic_sprite();
         hw_clear_remaining_oam();
-        if (s_mode_timer >= 260 || (g_joy_pressed & (J_START | J_A))) {
+        if (s_mode_timer >= ((g_emeralds & 0x3F) == 0x3F ? 660U : 260U) || (g_joy_pressed & (J_START | J_A))) {
             g_next_mode = GM_CREDITS;
         }
         return;
@@ -1164,24 +1199,14 @@ void screens_update_mode(uint8_t mode) BANKED {
         s_mode_timer++;
         g_oam_next = 0;
         if ((g_emeralds & 0x3F) != 0x3F) {
-            /* Dr. Eggman juggling missing Chaos Emeralds! */
-            uint8_t ang = (uint8_t)(s_mode_timer << 2);
+            /* Dr. Eggman juggling the emeralds you missed (`8C`) */
             eggman_draw(80, 96, 0);
-            hw_put_sprite8(76 + ((hw_cos(ang) * 14) >> 8), 80 - ((hw_sin(ang) > 0) ? (hw_sin(ang) >> 4) : 0),
-                           SPR_TILE_STARS, 2);
-            hw_put_sprite8(76 - ((hw_cos(ang) * 14) >> 8), 80 - ((hw_sin((uint8_t)(ang + 128)) > 0) ? (hw_sin((uint8_t)(ang + 128)) >> 4) : 0),
-                           SPR_TILE_STARS + 1, 1);
+            emerald_juggle(80, 90, s_mode_timer);
         } else {
-            /* Celebratory Chaos Emerald Halo around `"SONIC THE HEDGEHOG — END"`! */
-            uint8_t e;
-            for (e = 0; e < 6; e++) {
-                uint8_t ang = (uint8_t)((s_mode_timer << 1) + e * 42);
-                hw_put_sprite8(76 + ((hw_cos(ang) * 20) >> 8), 92 + ((hw_sin(ang) * 10) >> 8),
-                               SPR_TILE_STARS + (e & 3), (e & 3) + 1);
-            }
+            emerald_circle(80, 88, s_mode_timer << 1, 1);
         }
         hw_clear_remaining_oam();
-        if (s_mode_timer >= 180 || (g_joy_pressed & (J_START | J_A))) {
+        if (s_mode_timer >= 900 || (g_joy_pressed & (J_START | J_A))) {
             g_next_mode = GM_TITLE;
         }
     }

@@ -203,38 +203,15 @@ static uint8_t s_bgm_wait = 0;
 static uint8_t s_ch2_lo = 0;
 static uint8_t s_ch2_hi = 0;
 static uint8_t s_ch2_age = 0;
-static uint8_t s_dac_drum_kind = 0;
-static uint8_t s_dac_drum_pkt = 0;
-static uint8_t s_bass_dirty = 0;
-static uint16_t s_ch3_bass_per = 0;
+extern uint8_t g_ch1_note[4];           /* the song's note on CH1, see `music_step`; bosses_and_gimmicks.c */
+static uint8_t s_ch2_env = 0;            /* its NRx2 (0 = rest); s_ch2_hi holds duty (bits 5-4) and period high */
+static uint8_t s_ch3_lv = 0;             /* NR32 the song wants on CH3; bit 0 = lowered under a sound effect */
+/* $80 "play n commands from there" of the stream: where to go back to, commands left */
+static const uint8_t *s_bgm_ret = 0;
+static uint8_t s_bgm_rep = 0;
 
-static void play_wave_drum_packet(uint8_t kind, uint8_t pkt) {
-    uint8_t prev = CURRENT_BANK;
-    const uint8_t *wsrc;
-    uint16_t period = 1120; /* Warm 70.6 Hz sub-bass thump — never high-frequency 1.17 kHz buzz! */
-
-    SWITCH_ROM(SUPPLEMENT_ANIM_BANK);
-    if (kind == 1) {
-        wsrc = &dac_kick_wave[(pkt & 15) << 4];
-        period = 1120;
-    } else if (kind == 2) {
-        wsrc = &dac_snare_wave[(pkt & 15) << 4];
-        period = 1480;
-    } else {
-        wsrc = &dac_timpani_wave[(pkt & 15) << 4];
-        period = (kind == 3) ? 1548u : 1380u; /* Concert C3 (131 Hz) / G2 (98 Hz) timpani */
-    }
-    NR30_REG = 0x00;
-    memcpy((void *)0xFF30, wsrc, 16);       /* asm block copy (`safe_copy_bytes`) */
-    NR30_REG = 0x80;
-    NR32_REG = 0x20;
-    NR33_REG = (uint8_t)(period & 0xFF);
-    NR34_REG = 0x80 | ((period >> 8) & 0x07);
-    s_bass_dirty = 1;
-    g_dac_drum_packets++;
-    SWITCH_ROM(prev);
-}
-
+#include "../generated/sfx_gb.h"
+#include "sfx_player.h"
 void hw_install_bass_wave(void);
 
 static void start_bgm_unlocked(uint8_t bgm_id) {
@@ -242,16 +219,20 @@ static void start_bgm_unlocked(uint8_t bgm_id) {
     SongDesc sd;
     if (bgm_id < 0x81 || bgm_id > 0x93) return;
     g_cur_bgm = bgm_id;
-    s_ch3_bass_per = 0;
-    s_dac_drum_kind = 0;
-    hw_install_bass_wave();
+    /* notes can be held for as long as they last now: silence the last song's */
+    NR12_REG = 0x00;
+    g_ch1_note[2] = 0;
+    if (!(g_sfx_own & 2)) NR22_REG = 0x00;
+    NR32_REG = 0x00;
+    s_ch3_lv = 0;
+    s_bgm_rep = 0;
     SWITCH_ROM(8);
     sd = g_songs[bgm_id - 0x81];
     s_bgm_bank = sd.bank;
     s_bgm_base = sd.stream;
     s_bgm_ptr = sd.stream;
     s_bgm_wait = 0;
-    s_ch2_hi = 0;
+    s_ch2_env = 0;
     g_sound_events++;
     SWITCH_ROM(prev);
 }
@@ -267,8 +248,6 @@ void hw_play_bgm(uint8_t bgm_id) {
  * `smpsModSet 2, 1, -8, 101` rises the pitch after a 2-frame wait, restarting for each note;
  * the PSG voice 0 envelope sets the volume per frame. Played on CH2; CH1 stays with the music. */
 #include "../generated/sfx_jump.h"
-#include "../generated/sfx_gb.h"
-#include "sfx_player.h"
 static uint8_t s_jump_t = 0xFF;   /* 0xFF = inactive */
 
 static uint8_t jump_playing(void) {
@@ -298,154 +277,170 @@ void hw_play_sfx(uint8_t sfx_id) {
     s_audio_lock = 1;
     prev = CURRENT_BANK;
     SWITCH_ROM(SFX_GB_BANK);
-    sfx_start_b8(sfx_id, jump_playing());
+    if (sfx_start_b8(sfx_id, jump_playing()) & 2) s_jump_t = 0xFF;
     SWITCH_ROM(prev);
     s_audio_lock = 0;
 }
 
-void hw_sound_tick(void) {
-    uint8_t prev = CURRENT_BANK;
+/* One frame of the song (stream format: tools/music_gbc.py). The arranger did the work: this only writes registers.
+ * `busy` = a sound effect or the jump is playing: the melody and the bass are halved under it (`duck`), and CH2 / CH4
+ * are left alone while they are lent.
+ * g_ch1_note: period low, duty / period high, NRx2 (0 = rest), age in frames. */
+static uint8_t duck(uint8_t env) {
+    uint8_t v = (uint8_t)(((env >> 1) + 0x08) & 0x70);
+    return (uint8_t)((v < 0x20 ? 0x20 : v) | (env & 0x0F));
+}
 
-    /* 1. Step 4-channel Concert-Pitch SMPS BGM Stream */
-    if (s_bgm_ptr != 0 && s_bgm_bank != 0) {
-        if (s_bgm_wait > 0) {
-            s_bgm_wait--;
-        } else {
-            uint8_t op;
-            SWITCH_ROM(s_bgm_bank);
-            op = *s_bgm_ptr++;
-            if (op == 0x00) {                        /* end of stream: `00 lo hi` = loop back to byte offset hi:lo */
-                uint8_t llo = *s_bgm_ptr++;
-                uint8_t lhi = *s_bgm_ptr;
-                s_bgm_ptr = s_bgm_base + (((uint16_t)lhi << 8) | llo);
-                op = *s_bgm_ptr++;
-            } else if (op == 0xFF) {
-                s_bgm_ptr = 0;
-                if (g_game_mode == GM_LEVEL) {
-                    SWITCH_ROM(prev);
-                    start_bgm_unlocked(g_ram_act.music_id);
-                    return;
-                }
-                op = 0;
-            }
-            if (op >= 1 && op <= 0x7F) {
-                s_bgm_wait = op - 1;
-            } else if (op & 0x80) {
-                if (op & 1) { /* CH1 Warm 50% Lead Melody */
-                    uint8_t lo = *s_bgm_ptr++;
-                    uint8_t hi = *s_bgm_ptr++;
-                    uint16_t per = lo | ((uint16_t)(hi & 7) << 8);
-                    if (g_sfx_own & 1) {
-                        /* channel lent to a sound effect */
-                    } else if (per == 0) {
-                        NR12_REG = 0x00;
-                    } else if (hi & 0x80) {
-                        uint8_t vol = (hi >> 3) & 0x0F;
+/* what the hardware envelope has made of NRx2 value `env` after `age` frames (0 = silent) */
+static uint8_t env_now(uint8_t env, uint8_t age) {
+    uint8_t pace = (uint8_t)(env & 7);
+    if (pace) while (age >= pace && env >= 0x10) { age -= pace; env -= 0x10; }
+    return env >= 0x10 ? env : 0;
+}
+
+static void music_step(uint8_t busy) {
+    const uint8_t *p = s_bgm_ptr;
+    uint8_t op, c, lo, env;
+
+    SWITCH_ROM(s_bgm_bank);
+    for (;;) {
+        op = *p++;
+        if (op == 0x00) {                            /* loop */
+            lo = *p++;
+            p = s_bgm_base + (((uint16_t)*p << 8) | lo);
+        } else if (op == 0x80) {                     /* repeat */
+            lo = *p++;
+            c = *p++;
+            s_bgm_rep = *p++;
+            s_bgm_ret = p;
+            p = s_bgm_base + (((uint16_t)c << 8) | lo);
+        } else break;
+    }
+    if (op == 0xFF) {
+        s_bgm_ptr = 0;
+        if (g_game_mode == GM_LEVEL) start_bgm_unlocked(g_ram_act.music_id);
+        return;
+    }
+    if (op & 0x80) {
+        if (op & 1) {                                /* CH1 */
+            c = *p++;
+            if (c & 0x40) {
+                g_ch1_note[2] = 0;
+                if (!(g_sfx_own & 1)) NR12_REG = 0x00;
+            } else {
+                lo = *p++;
+                g_ch1_note[0] = lo;
+                if (c & 0x80) {
+                    env = *p++;
+                    g_ch1_note[1] = c;
+                    g_ch1_note[2] = env;
+                    g_ch1_note[3] = 0;
+                    if (!(g_sfx_own & 1)) {
+                        if (busy) env = duck(env);
                         NR10_REG = 0x00;
-                        NR11_REG = 0x80;
-                        NR12_REG = (uint8_t)((vol << 4) | 0x04);
+                        NR11_REG = (uint8_t)(c << 2);
+                        NR12_REG = env;
                         NR13_REG = lo;
-                        NR14_REG = 0x80 | (hi & 0x07);
-                    } else {
+                        NR14_REG = (uint8_t)(c & 0x87);
+                    }
+                } else {
+                    g_ch1_note[1] = (uint8_t)((g_ch1_note[1] & 0xF8) | c);
+                    if (!(g_sfx_own & 1)) {
                         NR13_REG = lo;
-                        NR14_REG = (hi & 0x07);
+                        NR14_REG = c;
                     }
-                }
-                if (op & 2) { /* CH2 Balanced 25% Harmony / Counter-Melody */
-                    uint8_t lo = *s_bgm_ptr++;
-                    uint8_t hi = *s_bgm_ptr++;
-                    if (hi & 0x80) {
-                        s_ch2_hi = hi;
-                        s_ch2_age = 0;
-                    } else {
-                        s_ch2_hi = (uint8_t)((s_ch2_hi & 0xF8) | (hi & 7));
-                    }
-                    s_ch2_lo = lo;
-                    if ((lo | (hi & 7)) == 0) s_ch2_hi = 0;
-                    if (!(g_sfx_own & 2) && !jump_playing()) {
-                        uint16_t per = lo | ((uint16_t)(hi & 7) << 8);
-                        if (per == 0) {
-                            NR22_REG = 0x00;
-                        } else if (hi & 0x80) {
-                            uint8_t vol = (hi >> 3) & 0x0F;
-                            NR21_REG = 0x40;
-                            NR22_REG = (uint8_t)((vol << 4) | 0x04);
-                            NR23_REG = lo;
-                            NR24_REG = 0x80 | (hi & 0x07);
-                        } else {
-                            NR23_REG = lo;
-                            NR24_REG = (hi & 0x07);
-                        }
-                    }
-                }
-                if (op & 4) { /* CH3 Warm Rounded Wave-RAM Bass */
-                    uint8_t lo = *s_bgm_ptr++;
-                    uint8_t hi = *s_bgm_ptr++;
-                    uint16_t per = lo | ((uint16_t)(hi & 7) << 8);
-                    s_ch3_bass_per = per;
-                    if (s_bass_dirty) {
-                        s_bass_dirty = 0;
-                        s_dac_drum_kind = 0;
-                        hw_install_bass_wave();
-                        SWITCH_ROM(s_bgm_bank);
-                    }
-                    if (per == 0) {
-                        NR32_REG = 0x00;
-                    } else {
-                        NR30_REG = 0x80;
-                        NR32_REG = 0x20;
-                        NR33_REG = lo;
-                        NR34_REG = ((hi & 0x80) ? 0x80 : 0x00) | (hi & 0x07);
-                    }
-                }
-                if (op & 8) { /* CH4 Warm Non-Screechy Analog Percussion + Optional Sub-Bass Transient */
-                    uint8_t drum = *s_bgm_ptr++;
-                    if (drum == 5) {
-                        /* Soft brushed closed hi-hat (low LFSR clock + short 15 ms length gate) */
-                        if (!(g_sfx_own & 8)) { NR41_REG = 0x3C; NR42_REG = 0x21; NR43_REG = 0x43; NR44_REG = 0xC0; }
-                    } else {
-                        if (s_ch3_bass_per == 0) {
-                            s_dac_drum_kind = drum ? drum : 1;
-                            s_dac_drum_pkt = 0;
-                            play_wave_drum_packet(s_dac_drum_kind, 0);
-                            SWITCH_ROM(s_bgm_bank);
-                        } else {
-                            g_dac_drum_packets++;
-                        }
-                        if (g_sfx_own & 8) {    /* noise channel lent to a sound effect */
-                        } else if (drum == 1) { /* Warm Punchy Kick (`1.1 kHz` LFSR thump) */
-                            NR41_REG = 0x36; NR42_REG = 0x61; NR43_REG = 0x57; NR44_REG = 0xC0;
-                        } else if (drum == 2) { /* Warm Crisp Snare (`3.2 kHz` body, zero white hiss) */
-                            NR41_REG = 0x34; NR42_REG = 0x51; NR43_REG = 0x44; NR44_REG = 0xC0;
-                        } else if (drum == 3) { /* Warm High Timpani */
-                            NR41_REG = 0x34; NR42_REG = 0x51; NR43_REG = 0x55; NR44_REG = 0xC0;
-                        } else {                /* Warm Low Timpani */
-                            NR41_REG = 0x34; NR42_REG = 0x51; NR43_REG = 0x65; NR44_REG = 0xC0;
-                        }
-                    }
-                }
-                g_sound_events++;
-                /* The converter writes each frame's note command followed by the frames until the next one
-                 * (`cmd, n`). Read that wait on the same tick: reading it on the next tick made every note event one
-                 * frame long and played the songs 4-48% slow (GHZ 28%), with busy passages dragging the most. */
-                op = *s_bgm_ptr;
-                if (op >= 1 && op <= 0x7F) {
-                    s_bgm_ptr++;
-                    s_bgm_wait = op - 1;
                 }
             }
         }
+        if (op & 2) {                                /* CH2 */
+            uint8_t lent = (uint8_t)((g_sfx_own & 2) || jump_playing());
+            c = *p++;
+            if (c & 0x40) {
+                s_ch2_env = 0;
+                if (!lent) NR22_REG = 0x00;
+            } else {
+                lo = *p++;
+                s_ch2_lo = lo;
+                if (c & 0x80) {
+                    env = *p++;
+                    s_ch2_hi = c;
+                    s_ch2_env = env;
+                    s_ch2_age = 0;
+                    if (!lent) {
+                        NR21_REG = (uint8_t)(c << 2);
+                        NR22_REG = env;
+                        NR23_REG = lo;
+                        NR24_REG = (uint8_t)(c & 0x87);
+                    }
+                } else {
+                    s_ch2_hi = (uint8_t)((s_ch2_hi & 0xF8) | c);
+                    if (!lent) {
+                        NR23_REG = lo;
+                        NR24_REG = c;
+                    }
+                }
+            }
+        }
+        if (op & 4) {                                /* CH3 */
+            c = *p++;
+            env = (uint8_t)((c << 1) & 0x60);
+            s_ch3_lv = (uint8_t)(env | busy);
+            if (busy && env && env != 0x60) env += 0x20;
+            if (c & 0x40) {
+                NR32_REG = env;
+            } else {
+                lo = *p++;
+                if (c & 8) {
+                    NR30_REG = 0x00;
+                    memcpy((void *)0xFF30, p, 16);
+                    p += 16;
+                }
+                NR30_REG = 0x80;
+                NR32_REG = env;
+                NR33_REG = lo;
+                NR34_REG = (uint8_t)(c & 0x87);
+            }
+        }
+        if (op & 8) {                                /* CH4 */
+            env = *p++;
+            c = *p++;
+            if (!(g_sfx_own & 8)) {
+                if (env) { NR41_REG = 0x00; NR42_REG = env; }
+                NR43_REG = c;
+                if (env) NR44_REG = 0x80;
+            }
+            if (env) g_dac_drum_packets++;
+        }
+        g_sound_events++;
+        op = *p++;                                   /* every command carries its wait */
     }
+    s_bgm_wait = op - 1;
+    if (s_bgm_rep && --s_bgm_rep == 0) p = s_bgm_ret;
+    s_bgm_ptr = p;
+}
 
-    /* Brief 2-frame low sub-bass drum transient when CH3 bass is idle */
-    if (s_dac_drum_kind != 0) {
-        s_dac_drum_pkt++;
-        if (s_dac_drum_pkt < 2 && s_ch3_bass_per == 0) {
-            play_wave_drum_packet(s_dac_drum_kind, s_dac_drum_pkt);
-        } else {
-            s_dac_drum_kind = 0;
-            if (s_bass_dirty && s_ch3_bass_per == 0) {
-                NR32_REG = 0x00;
+void hw_sound_tick(void) {
+    uint8_t prev = CURRENT_BANK;
+    uint8_t busy = (uint8_t)(g_sfx_own || jump_playing());
+
+    /* 1. Music */
+    if (s_bgm_ptr != 0 && s_bgm_bank != 0) {
+        if (s_bgm_wait > 0) s_bgm_wait--;
+        else music_step(busy);
+    }
+    if (g_ch1_note[3] != 0xFF) g_ch1_note[3]++;
+    /* the held notes go down with the first frame of a sound effect; the bass comes back with its last one, the
+       melody with its next note */
+    if (busy != (s_ch3_lv & 1)) {
+        uint8_t lv = (uint8_t)(s_ch3_lv & 0x60);
+        s_ch3_lv = (uint8_t)(lv | busy);
+        if (lv) NR32_REG = (busy && lv != 0x60) ? (uint8_t)(lv + 0x20) : lv;
+        if (busy && !(g_sfx_own & 1)) {
+            uint8_t env = env_now(g_ch1_note[2], g_ch1_note[3]);
+            if (env >= 0x40) {
+                NR12_REG = duck(env);
+                NR13_REG = g_ch1_note[0];
+                NR14_REG = (uint8_t)(0x80 | (g_ch1_note[1] & 7));
             }
         }
     }
@@ -459,13 +454,12 @@ void hw_sound_tick(void) {
         }
         jump_tick();
         if (s_ch2_age != 0xFF) s_ch2_age++;
-        if (ch2_busy && !(g_sfx_own & 2) && !jump_playing() && s_ch2_hi) {
-            /* CH2 is back: resume the music's held note at the volume its decay (step every 4/64 s) has reached */
-            uint8_t vol = (uint8_t)((s_ch2_hi >> 3) & 0x0F);
-            uint8_t fall = (uint8_t)(s_ch2_age >> 2);
-            if (vol > fall) {
-                NR21_REG = 0x40;
-                NR22_REG = (uint8_t)(((vol - fall) << 4) | 0x04);
+        if (ch2_busy && !(g_sfx_own & 2) && !jump_playing() && s_ch2_env) {
+            /* CH2 is back: resume the music's held note at the volume its envelope has reached */
+            uint8_t env = env_now(s_ch2_env, s_ch2_age);
+            if (env) {
+                NR21_REG = (uint8_t)(s_ch2_hi << 2);
+                NR22_REG = env;
                 NR23_REG = s_ch2_lo;
                 NR24_REG = (uint8_t)(0x80 | (s_ch2_hi & 0x07));
             }
@@ -539,6 +533,8 @@ void hw_start_sega_chant(void) {
     s_sega_prev_b = 0xFF;
     g_sega_pcm_playing = 1;
     s_bgm_ptr = 0;
+    g_ch1_note[2] = 0;
+    s_ch3_lv = 0;
     sfx_stop_b0();
     NR12_REG = 0x00;
     NR22_REG = 0x00;

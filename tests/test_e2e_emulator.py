@@ -425,7 +425,13 @@ def test_full_end_to_end_boot_gameplay_all_zones_special_stages_and_audio() -> N
                 cr_im = pb.screen.image.copy()
                 cr_im.save(os.path.join(VER_DIR, "emu_13_credits.png"))
                 captured_screens.append(("JP STAFF CREDITS", cr_im))
-        tap_button(pb, "start", hold_frames=2, release_frames=12, check_ctx="To_PostCredits_End")
+        # TRY AGAIN / END is text and sprites on plain black (as the original): check it once it is drawn
+        pb.button_press("start")
+        pb.tick(2)
+        pb.button_release("start")
+        for _ in range(40):
+            pb.tick()
+        analyze_frame(pb.screen.ndarray[:, :, :3], "PostCredits_TryAgain", min_uniq=3)
         assert pb.memory[sym_mode] == 11, "Staff Credits did not transition to GM_TRY_AGAIN (8B End / Try Again)!"
 
         # 8. Verify SYZ3 Destructible 10-Block Boss Floor (`Act 8`), Final Zone Hydraulic Boss (`Act 18`),
@@ -546,9 +552,11 @@ def test_full_end_to_end_boot_gameplay_all_zones_special_stages_and_audio() -> N
         pb.memory[sym_rings] = 50
         pb.memory[sym_mode] = 0xFE
         pb.memory[sym_next_mode] = 10  # GM_SS_RESULTS
+        for _ in range(80):                    # white, as the original; the texts slide in
+            pb.tick()
         for f_k in range(24):
             pb.tick()
-            analyze_frame(pb.screen.ndarray[:, :, :3], f"SS_Results_{f_k}", min_uniq=2)
+            analyze_frame(pb.screen.ndarray[:, :, :3], f"SS_Results_{f_k}", min_uniq=6)
         ssr_im = pb.screen.image.copy()
         ssr_im.save(os.path.join(VER_DIR, "emu_17_ss_results.png"))
         captured_screens.append(("SS RESULTS 6/6", ssr_im))
@@ -1135,7 +1143,7 @@ def test_concert_pitch_music_non_screechy_across_all_zones_and_boss():
     import wave
 
     # Part A: Audit EVERY compiled song stream in `generated/bank_*.c` (`19 / 19` SMPS tracks)!
-    song_files = sorted(glob.glob(os.path.join(ROOT, "generated", "bank_*.c")))
+    song_files = sorted(glob.glob(os.path.join(ROOT, "generated", "music_b*.c")))
     parsed_songs = 0
     for sf in song_files:
         txt = open(sf, "r").read()
@@ -1143,36 +1151,43 @@ def test_concert_pitch_music_non_screechy_across_all_zones_and_boss():
             name = m.group(1)
             raw = [int(tok, 0) for tok in re.findall(r"0x[0-9A-Fa-f]+|\d+", m.group(2))]
             parsed_songs += 1
-            pos = 0
+            # stream format: tools/music_gbc.py
+            pos, ret, rep = 0, 0, 0
             ch12_hz, ch3_hz = [], []
             while pos < len(raw):
                 b = raw[pos]
                 pos += 1
                 if b in (0x00, 0xFF):
+                    assert rep == 0, f"{name}: stream ends inside a repeat"
                     break
-                if b < 0x80:
+                if b == 0x80:
+                    assert rep == 0, f"{name}: nested repeat"
+                    tgt, rep, ret = raw[pos] | raw[pos + 1] << 8, raw[pos + 2], pos + 3
+                    assert tgt < pos and rep > 0
+                    pos = tgt
                     continue
-                mask = b & 0x0F
-                if mask & 1:
-                    p = raw[pos] | ((raw[pos + 1] & 0x07) << 8)
-                    vol = (raw[pos + 1] >> 3) & 0x0F
-                    pos += 2
-                    if p > 0 and vol > 0:
-                        ch12_hz.append(131072.0 / (2048 - p))
-                if mask & 2:
-                    p = raw[pos] | ((raw[pos + 1] & 0x07) << 8)
-                    vol = (raw[pos + 1] >> 3) & 0x0F
-                    pos += 2
-                    if p > 0 and vol > 0:
-                        ch12_hz.append(131072.0 / (2048 - p))
-                if mask & 4:
-                    p = raw[pos] | ((raw[pos + 1] & 0x07) << 8)
-                    vol3 = (raw[pos + 1] >> 5) & 0x03
-                    pos += 2
-                    if p > 0 and vol3 > 0:
-                        ch3_hz.append(65536.0 / (2048 - p))
-                if mask & 8:
+                if b & 0x80:
+                    for bit in (1, 2):
+                        if b & bit:
+                            c = raw[pos]
+                            pos += 1
+                            if not c & 0x40:
+                                ch12_hz.append(131072.0 / (2048 - (raw[pos] | (c & 7) << 8)))
+                                pos += 2 if c & 0x80 else 1
+                    if b & 4:
+                        c = raw[pos]
+                        pos += 1
+                        if not c & 0x40:
+                            ch3_hz.append(65536.0 / (2048 - (raw[pos] | (c & 7) << 8)))
+                            pos += 17 if c & 8 else 1
+                    if b & 8:
+                        pos += 2
+                    assert 1 <= raw[pos] <= 127, f"{name}: command without its wait at {pos}"
                     pos += 1
+                if rep:
+                    rep -= 1
+                    if rep == 0:
+                        pos = ret
             assert ch12_hz, f"{name}: 0 audible melody notes!"
             assert max(ch12_hz) <= 1600.0, (
                 f"{name}: Screechy CH1/CH2 note {max(ch12_hz):.1f} Hz > 1,600 Hz ceiling!"
@@ -2095,3 +2110,151 @@ def test_fz_boss_cylinders_plasma_and_escape() -> None:
         assert m[S["_g_next_mode"]] == 8 or m[S["_g_game_mode"]] == 8, "the escape did not lead to the ending"
     finally:
         g.close()
+
+
+def test_giant_ring_leads_to_special_stage() -> None:
+    """GHZ1 played with the pad: 50+ rings, run past the signpost, jump into the giant ring (`$4B`) -> flash ->
+    act results -> special stage -> its results -> GHZ2. With fewer rings, or with all 6 emeralds, there is no ring
+    and the act just ends."""
+    for rings, emeralds, want in ((60, 0, True), (49, 0, False), (60, 0x3F, False)):
+        g = _gt(0)
+        m, S = g.pb.memory, g.syms
+        try:
+            g.warm(0x2560 - 70, 0x4A0)
+            g.tick(30)
+            g.w16(S["_g_rings"], rings)
+            m[S["_g_emeralds"]] = emeralds
+            modes = []
+            for f in range(3600):
+                keys = []
+                if m[S["_g_signpost_passed"]] == 0 or g.x < 0x25A8 - 6:
+                    keys = ["right"]
+                elif g.x > 0x25A8 + 6:
+                    keys = ["left"]
+                if m[S["_g_signpost_passed"]] == 1 and g.x > 0x25A8 - 60 and f % 45 < 30:
+                    keys.append("a")
+                g.tick(1, *keys)
+                mode = m[S["_g_game_mode"]]
+                if not modes or modes[-1] != mode:
+                    modes.append(mode)
+                if mode == 5 and m[S["_s_ss_exit"]] == 0 and len(modes) == 3:
+                    g.tick(60)
+                    m[S["_s_ss_exit"]] = 1                       # leave the stage (GOAL)
+                if mode == 3 and len(modes) > 1:
+                    break
+            assert modes == ([3, 4, 5, 10, 3] if want else [3, 4, 3]), (rings, emeralds, modes)
+            assert m[S["_g_cur_act"]] == 1, "the act after the special stage should be GHZ2"
+        finally:
+            g.close()
+
+
+def test_all_six_chaos_emeralds_can_be_collected() -> None:
+    """Each special stage's own layout holds its emerald ($3B..$40); touching the six in turn fills `g_emeralds`."""
+    g = _gt(0)
+    m, S = g.pb.memory, g.syms
+    try:
+        m[S["_g_emeralds"]] = 0
+        m[S["_g_cur_ss"]] = 0
+        for n in range(6):
+            m[S["_g_next_mode"]] = 5
+            m[S["_g_mode_init_done"]] = 0
+            g.tick(40)
+            assert m[S["_g_game_mode"]] == 5
+            ram = bytes(m[S["_s_ss_ram"]: S["_s_ss_ram"] + 4096])
+            at = [i for i, b in enumerate(ram) if 0x3B <= b <= 0x40]
+            assert at, f"special stage {n + 1} has no chaos emerald"
+            r, c = at[0] // 64, at[0] % 64
+            for _ in range(30):                                  # hold Sonic on the emerald until it is taken
+                g.w32(S["_s_ss_x"], ((c + 0x20) * 24 - 32 + 12) << 16)
+                g.w32(S["_s_ss_y"], ((r + 0x20) * 24 - 80 + 12) << 16)
+                g.tick(1)
+                if m[S["_g_ss_got_emerald"]]:
+                    break
+            assert m[S["_g_ss_got_emerald"]] == 1, f"stage {n + 1}: emerald not picked up"
+            assert bin(m[S["_g_emeralds"]]).count("1") == n + 1
+        assert m[S["_g_emeralds"]] == 0x3F
+    finally:
+        g.close()
+
+
+def _ss_ring_during_jump(k: int) -> float:
+    """Special stage: jump, a ring k frames later. Level of the ring's band (1..3.5 kHz) over the rest, in dB."""
+    g = _gt(0)
+    m, S = g.pb.memory, g.syms
+    g.close()
+    from pyboy import PyBoy as _PB
+    pb = _PB(ROM_PATH, window="null", sound_emulated=True)
+    m = pb.memory
+    try:
+        for _ in range(320):
+            pb.tick(1, False, False)
+        m[S["_g_cur_act"]] = 0
+        m[S["_g_cur_ss"]] = 0
+        m[S["_g_next_mode"]] = 5
+        m[S["_g_mode_init_done"]] = 0
+        for _ in range(260):
+            pb.tick(1, False, False)
+        r0, got, buf = m[S["_g_rings"]], None, []
+        pb.button_press("a")
+        for f in range(60):
+            if f == 6:
+                pb.button_release("a")
+            if f == k:
+                x = int.from_bytes(bytes(m[S["_s_ss_x"] + 2: S["_s_ss_x"] + 4]), "little")
+                y = int.from_bytes(bytes(m[S["_s_ss_y"] + 2: S["_s_ss_y"] + 4]), "little")
+                m[S["_s_ss_ram"] + ((y + 80) // 24 - 0x20) * 64 + (x + 32) // 24 - 0x20] = 0x3A
+            pb.tick(1, False, True)
+            buf.append(pb.sound.ndarray.copy().astype(float).mean(axis=1))
+            if got is None and m[S["_g_rings"]] != r0:
+                got = f
+        assert got is not None, "the ring was not collected"
+        seg = np.concatenate(buf[got:got + 20])
+        sp = np.abs(np.fft.rfft((seg - seg.mean()) * np.hanning(len(seg)))) ** 2
+        fr = np.fft.rfftfreq(len(seg), 1 / 48000)
+        return float(10 * np.log10(sp[(fr > 1000) & (fr < 3500)].sum() / sp[(fr > 50) & (fr <= 1000)].sum()))
+    finally:
+        pb.stop(save=False)
+
+
+def test_ring_is_heard_while_the_jump_sound_plays() -> None:
+    """The ring's notes used to be dropped while the jump sound held CH2 (-13..-16 dB here; -4 dB or better now)."""
+    for k in (2, 8, 14):
+        lev = _ss_ring_during_jump(k)
+        assert lev > -8.0, f"ring {k} frames into the jump is buried: {lev:.1f} dB"
+
+
+def test_special_stage_results_screen() -> None:
+    """Object $7E: white screen, header by emeralds held, 3 s wait, 100 points a frame, the continue at 50 rings, and on
+    to the next act."""
+    for em, rings, wait in ((0, 7, 180), (0x0B, 62, 360)):
+        g = _gt(0)
+        m, S = g.pb.memory, g.syms
+        try:
+            m[S["_g_next_mode"]] = 5
+            m[S["_g_mode_init_done"]] = 0
+            g.tick(150)
+            g.w16(S["_g_rings"], rings)
+            m[S["_g_emeralds"]] = em
+            m[S["_s_ss_exit"]] = 1
+            for _ in range(400):
+                g.tick(1)
+                if m[S["_g_game_mode"]] == 10:
+                    break
+            assert m[S["_g_game_mode"]] == 10
+            sc = S["_g_score"]
+            score = lambda: int.from_bytes(bytes(m[sc:sc + 4]), "little")
+            s0 = score()
+            g.tick(100, shot=True)
+            im = np.asarray(g.imgs[-1].convert("RGB"))
+            assert (im.min(axis=2) > 230).mean() > 0.7, "the results screen should be white"
+            assert score() == s0, "the tally started before its 3 seconds"
+            g.tick(120 + rings + 20)
+            assert score() == s0 + rings * 100, (s0, score())
+            n = 0
+            while m[S["_g_game_mode"]] == 10 and n < 900:
+                g.tick(1)
+                n += 1
+            assert m[S["_g_game_mode"]] == 3 and m[S["_g_cur_act"]] == 1
+            assert n > wait - 60, f"left {n} frames after the tally"
+        finally:
+            g.close()

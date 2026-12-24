@@ -415,6 +415,16 @@ void spikes_object(ActiveObj *o) BANKED;   /* src/spikes.c (bank 9) */
 void prison_object(ActiveObj *o) BANKED;   /* src/prison.c (bank 9) */
 uint8_t fz_boss_step(ActiveObj *o) BANKED;   /* src/fz_boss.c (bank 50) */
 void fz_boss_load(void) BANKED;
+void giant_ring_step(ActiveObj *o, int16_t sx, int16_t sy) BANKED;   /* src/giant_ring.c (bank 52) */
+void emerald_draw_results(uint8_t row) BANKED;
+void emerald_palettes(uint16_t *to) BANKED;                          /* the 6 palettes of the results screen */
+void ssr_show(void) BANKED;                                          /* src/ssr_card.c (bank 48) */
+void ssr_numbers(void) BANKED;
+void ssr_mini_sonic(void) BANKED;
+void ssr_white_out(void) BANKED;
+void emerald_load_sprites(uint8_t set) BANKED;                       /* set 0: ending, 1: END / TRY AGAIN */
+void emerald_circle(int16_t sx, int16_t sy, uint16_t t, uint8_t set) BANKED;
+void emerald_juggle(int16_t sx, int16_t sy, uint16_t t) BANKED;
 void eggman_draw(int16_t sx, int16_t sy, uint8_t flip) BANKED;   /* src/eggman.c (bank 4) */
 uint8_t eggman_spawn(ActiveObj *o) BANKED;
 uint8_t eggman_move(ActiveObj *o) BANKED;

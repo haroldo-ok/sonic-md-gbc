@@ -27,16 +27,19 @@ static void release(uint8_t keep, uint8_t jump_playing) {
     g_sfx_own = (uint8_t)(g_sfx_own & keep);
 }
 
-void sfx_start_b8(uint8_t sfx_id, uint8_t jump_playing) {
+/* Returns the channels taken (0 = not played). One that takes CH2 while the jump sound is on it ends the jump sound
+   (the caller does that): the notes of a ring caught in a jump used to be dropped until the jump sound was over, and
+   the ring's loud first notes were gone by then. The jump and the ring are on different channels on the Mega Drive. */
+uint8_t sfx_start_b8(uint8_t sfx_id, uint8_t jump_playing) {
     uint16_t off;
     const uint8_t *h;
     uint8_t prio;
-    if (sfx_id < 0xA1 || sfx_id > 0xD0) return;
+    if (sfx_id < 0xA1 || sfx_id > 0xD0) return 0;
     off = sfx_gb_offsets[sfx_id - 0xA0];
-    if (off == 0xFFFFU) return;
+    if (off == 0xFFFFU) return 0;
     h = &sfx_gb_blob[off];
     prio = h[1];
-    if (prio < g_sfx_prio) return;
+    if (prio < g_sfx_prio) return 0;
     if (sfx_id == SFX_RING) {
         if (!(s_flags & 1)) {
             sfx_id = 0xCE;
@@ -45,7 +48,7 @@ void sfx_start_b8(uint8_t sfx_id, uint8_t jump_playing) {
         s_flags ^= 1;
     }
     if (sfx_id == SFX_PUSH) {
-        if (s_flags & 2) return;
+        if (s_flags & 2) return 0;
         s_flags |= 2;
     } else {
         s_flags &= (uint8_t)~2;
@@ -57,6 +60,7 @@ void sfx_start_b8(uint8_t sfx_id, uint8_t jump_playing) {
     s_wait = 0;
     g_cur_sfx = sfx_id;
     g_sound_events++;
+    return h[0];
 }
 
 void sfx_tick_b8(uint8_t jump_playing) {

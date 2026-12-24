@@ -632,13 +632,18 @@ void physics_update_level(void) BANKED {
         }
     }
 
+    /* g_signpost_passed: 1 = the sign spins, Sonic is still free (he can jump to the giant ring); 2 = `Sign_SonicRun`
+       took the controls and runs him right; 3 = he entered the giant ring and is gone (`f_bigring`) */
     if (g_signpost_passed) {
-        pad = J_RIGHT;
-        pressed = 0;
+        if (g_signpost_passed >= 2) {
+            pad = J_RIGHT;
+            pressed = 0;
+        }
         if (g_act_clear_done) {
             g_next_mode = GM_ACT_CLEAR;
             return;
         }
+        if (g_signpost_passed == 3) return;
     }
 
     if (g_sonic.dead) {
@@ -891,21 +896,11 @@ void physics_update_level(void) BANKED {
     }
 
     /* Horizontal Level Boundaries */
-    if (!g_signpost_passed) {
-        if (g_sonic.x > g_dyn_right_bound + 296) {
-            g_sonic.x = g_dyn_right_bound + 296;
-            g_sonic.x_sub = (int32_t)g_sonic.x << 8;
-            if (g_sonic.xsp > 0) g_sonic.xsp = 0;
-            if (g_sonic.gsp > 0) g_sonic.gsp = 0;
-        }
-    } else if (g_sonic.x > g_dyn_right_bound + 344) {
-        /* Authentic `Sonic_LevelBound` post-Signpost hold safely off right edge of screen! */
-        g_sonic.x = g_dyn_right_bound + 344;
+    if (g_sonic.x > g_dyn_right_bound + 296) {          /* `Sonic_LevelBound`, the same after the signpost */
+        g_sonic.x = g_dyn_right_bound + 296;
         g_sonic.x_sub = (int32_t)g_sonic.x << 8;
-        g_sonic.xsp = 0;
-        g_sonic.ysp = 0;
-        g_sonic.gsp = 0;
-        g_sonic.on_ground = 1;
+        if (g_sonic.xsp > 0) g_sonic.xsp = 0;
+        if (g_sonic.gsp > 0) g_sonic.gsp = 0;
     }
 
     /* Full 4-Quadrant Ground & Air Collision + Authentic `Sonic_Loops` S-Tunnel & 360-Loop Engine! */
