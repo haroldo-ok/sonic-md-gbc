@@ -22,7 +22,7 @@ Stream (player: `music_step` in src/main.c):
            high; period low; 16 wave bytes if bit 3
     CH4    NR42 (0 = change the clock only), NR43
 Output: generated/music_bNNN.c, and the song table in generated/bank_008_tables.c.
-Usage: tools/music_gbc.py [--report]
+Usage: tools/music_gbc.py [--check]   (--check: compare every note with the original's harmony, write nothing)
 """
 from __future__ import annotations
 
@@ -149,6 +149,18 @@ def bass_wave(h):
 class Note:
     __slots__ = ("on", "off", "end", "hz", "lev", "trk", "duty", "voice")
 
+    def main(self):
+        """The pitch the note settles on. Its first frames can be a grace note: the chords of GHZ slide down a
+        semitone after one tick, and an arpeggio built on that first pitch is out of key."""
+        return sorted(self.hz)[len(self.hz) // 2]
+
+    def pitch(self, f):
+        """Pitch for an arpeggio step at frame f: no vibrato and no grace note, but later slides are followed"""
+        m, i = self.main(), f - self.on
+        if i < 5 or i >= len(self.hz) or abs(12 * math.log2(self.hz[i] / m)) < 0.6:
+            return m
+        return self.hz[i]
+
 
 def notes_of(k, frames, sig, tim):
     """Notes of track k: on, off (key off), hz per frame, loudness per frame (until the next note)"""
@@ -243,7 +255,7 @@ def envelopes(note, peak, vol, limit):
 FULL, HALF, QUAR = 1, 2, 3
 DRUM = {
     0x81: ([(0, 0xB1, 0x45), (1, 0, 0x57), (3, 0, 0x66)], [(190, FULL), (115, FULL), (70, FULL)]),
-    0x82: ([(0, 0xA2, 0x43), (1, 0, 0x34), (4, 0, 0x33)], [(240, FULL), (180, HALF)]),
+    0x82: ([(0, 0x81, 0x43), (1, 0, 0x34), (4, 0, 0x33)], [(240, HALF), (180, HALF)]),
     0x83: ([(0, 0x71, 0x55), (1, 0, 0x65)], [(150, FULL), (125, FULL), (115, HALF), (110, HALF)]),
     0x88: ([(0, 0x71, 0x54), (1, 0, 0x64)], [(210, FULL), (175, FULL), (165, HALF), (160, HALF)]),
     0x89: ([(0, 0x71, 0x55), (1, 0, 0x65)], [(180, FULL), (150, FULL), (142, HALF), (138, HALF)]),
@@ -339,14 +351,19 @@ def arrange(sid, song, tab):
         L = at[lead[f]][f] if lead[f] is not None else None
         for k in fmt:
             a = at[k][f]
+            for g in (f + 1, f + 2):                        # parts of one chord may start a frame or two apart
+                if a is None and g < n:
+                    a = at[k][g]
             if a is None or k == lead[f]:
                 continue
-            if L is not None and a.on == L.on and pc(a.hz[0]) == pc(L.hz[0]):
+            if L is not None and a.on == L.on and a.off <= L.off + 3 and pc(a.main()) == pc(L.main()):
                 continue                                    # doubles the melody (detuned unison / octave)
-            if any(pc(b.hz[0]) == pc(a.hz[0]) and abs(b.on - a.on) < 2 for b in act):
-                continue
-            act.append(a)
-        if not act:
+            same = next((i for i, b in enumerate(act) if pc(b.main()) == pc(a.main()) and abs(b.on - a.on) <= 2), None)
+            if same is None:
+                act.append(a)
+            elif a.off > act[same].off + 3:                 # the same note twice: the longer one carries the chord
+                act[same] = a
+        if not any(a.on <= f for a in act):
             if sounding:
                 put(2, f, mute=True)
                 sounding = False
@@ -354,20 +371,21 @@ def arrange(sid, song, tab):
             f += 1
             continue
         top = act[0]
-        chord = [a for a in act if abs(a.on - top.on) <= 1][:3]
+        # (only notes that last as long as the chord: a short one would go on sounding under the next harmony)
+        chord = [a for a in act if abs(a.on - top.on) <= 2 and a.off >= top.off - 3][:3]
         lim = min(top.off, n)
         g = f + 1
         while g < lim and lead[g] == lead[f]:
             nl = at[lead[g]][g] if lead[g] is not None else None
-            if nl is not None and nl.on == g and pc(nl.hz[0]) == pc(top.hz[0]) and nl.on == top.on:
+            if nl is not None and nl.on == g and pc(nl.main()) == pc(top.main()) and nl.on == top.on:
                 break
             # a more important part strikes: it takes the channel
-            if any(at[k][g] is not None and at[k][g].on == g and k != lead[g] for k in fmt[:fmt.index(top.trk)]):
+            if any(at[k][g] is not None and at[k][g].on == g and g > f + 2 and k != lead[g] for k in fmt[:fmt.index(top.trk)]):
                 break
             g += 1
         lim = g
         a2 = Note()
-        o = f - top.on
+        o = max(0, f - top.on)
         a2.on, a2.off, a2.trk, a2.voice = f, top.off, top.trk, top.voice
         a2.end = top.end if lim == top.off else lim
         nxt = [at[k][x].on for k in fmt if k != lead[f] for x in range(lim, min(n, a2.end)) if at[k][x] is not None]
@@ -386,8 +404,8 @@ def arrange(sid, song, tab):
                 put(2, q, env=e, duty=duty, reg=pulse_reg(a2.hz[min(q - f, len(a2.hz) - 1)]))
                 sounding = True
         if len(chord) > 1 and lim - f >= 5:
-            regs = sorted({pulse_reg(c.hz[0]) for c in chord})
             for q in range(f, lim):
+                regs = sorted({pulse_reg(c.pitch(q)) for c in chord})
                 if (q - f) % step == 0:
                     put(2, q, reg=regs[((q - f) // step) % len(regs)])
         else:
@@ -581,7 +599,45 @@ def encode(sid, loop, ev, st, waves, n):
     return bytes(out)
 
 
+def check(sid, frames, ev, n):
+    """Share of CH1 / CH2 sounding time whose pitch class no original track plays (or has just released: notes
+    fade out for up to 14 frames): 0..1"""
+    ref = []
+    for r in frames:
+        c = set()
+        for q in r:
+            if not q["dac"] and q["keyed"] and q["freq"] and not q["noise"]:
+                c.add(round(12 * math.log2((S.fm_hz(q["freq"]) if q["fm"] else S.psg_hz(max(1, q["freq"]))) / 440)) % 12)
+        ref.append(c)
+    bad = tot = 0
+    worst = []
+    for ch in (1, 2):
+        cur, env, t0 = None, 0, 0
+        for f in range(n):
+            e = ev[f].get(ch)
+            if e and e.get("mute") and "env" not in e:
+                cur = None
+            elif e and "reg" in e and (cur is not None or "env" in e):
+                cur = round(12 * math.log2(131072.0 / (2048 - e["reg"]) / 440)) % 12
+                if "env" in e:
+                    env, t0 = e["env"], f
+            if cur is None or env_curve(env >> 4, env & 7, f - t0 + 1)[-1] == 0:
+                continue
+            tot += 1
+            if not any(cur in ref[g] for g in range(max(0, f - 14), min(n, f + 3))):
+                bad += 1
+                worst.append(f)
+    return bad / max(1, tot), worst
+
+
 def main():
+    if "--check" in sys.argv:
+        songs, tab = M.load(os.path.join(ROOT, "vendor", "s1disasm"))
+        for sid, so in songs.items():
+            frames, loop, ev, st, waves, n = arrange(sid, so, tab)
+            b, w = check(sid, frames, ev, n)
+            print(f"{sid:02X} off-key {100 * b:.2f} % first at frames {w[:6]}")
+        return
     songs, tab = M.load(os.path.join(ROOT, "vendor", "s1disasm"))
     data = {}
     for sid, so in songs.items():

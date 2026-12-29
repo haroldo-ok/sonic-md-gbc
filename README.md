@@ -8,6 +8,17 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 0000000000000000000000. Music in Key, Softer Snare (2026-12-26)
+
+- **Off-key arpeggios fixed** (reported for the start of Green Hill). The original's opening chords (E-G-B, D-F-A) begin
+  with a one-tick grace note a semitone above; the arranger built its arpeggio on that first pitch and repeated it for the
+  whole chord. It now uses the pitch a note settles on (`Note.pitch`). Short notes no longer join an arpeggio that outlasts
+  them, and the parts of a chord may start up to two frames apart. This also corrects passages in Labyrinth, Star Light,
+  Scrap Brain, the boss, Final Zone, ending and credits music.
+- **The snare is about 6 dB quieter and shorter.** It was as loud as all the other channels together.
+- `tools/music_gbc.py --check` compares every CH1 / CH2 pitch with what the original plays at that moment: 0.01 % off key
+  at most, in all 19 songs. Test: `test_music_is_in_key`.
+
 ### 000000000000000000000. Original Special Stage Results, Clear Ring Sound, New Music Arranger (2026-12-24)
 
 - **The special stage results screen is the original's** (objects `$7E` / `$7F`): white background, teal header over the

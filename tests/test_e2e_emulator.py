@@ -2258,3 +2258,19 @@ def test_special_stage_results_screen() -> None:
             assert n > wait - 60, f"left {n} frames after the tally"
         finally:
             g.close()
+
+
+def test_music_is_in_key() -> None:
+    """Every CH1 / CH2 pitch of the 19 songs is one the original plays at that moment, and the GHZ opening chords are
+    E-G-B, not the semitone-high grace notes that start them."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import music_gbc as G
+    songs, tab = G.M.load(os.path.join(ROOT, "vendor", "s1disasm"))
+    for sid, song in songs.items():
+        frames, _, ev, _, _, n = G.arrange(sid, song, tab)
+        bad, at = G.check(sid, frames, ev, n)
+        assert bad < 0.002, f"song {sid:02X}: {100 * bad:.2f} % off key, frames {at[:8]}"
+        if sid == 0x81:
+            arp = {round(12 * np.log2(131072.0 / (2048 - ev[f][2]["reg"]) / 440)) % 12
+                   for f in range(97, 112) if "reg" in ev[f].get(2, {})}
+            assert arp == {7, 10, 2}, arp                    # E, G, B counted from A
