@@ -30,40 +30,6 @@ static const CheatCode s_cheat_codes[N_CHEATS] = {
 #define s_cheat_pos ((uint8_t *)g_projs)
 static uint8_t s_cred_idx = 0;
 
-static const char *const s_cred_en_role[9] = {
-    "SONIC THE HEDGEHOG  ",
-    "EXECUTIVE PRODUCER  ",
-    "PROJECT MANAGER     ",
-    "PRODUCER            ",
-    "PROGRAM             ",
-    "CHARACTER DESIGN    ",
-    "ZONE DESIGN         ",
-    "SOUND PRODUCE       ",
-    "PRESENTED BY SEGA   "
-};
-static const char *const s_cred_en_name[9] = {
-    "STAFF CREDITS       ",
-    "HAYAO NAKAYAMA      ",
-    "HISASHI SUZUKI      ",
-    "SHINOBU TOYODA      ",
-    "YUJI NAKA           ",
-    "NAOTO OHSHIMA       ",
-    "HIROKAZU YASUHARA   ",
-    "MASATO NAKAMURA     ",
-    "THANK YOU FOR PLAY! "
-};
-static const char *const s_cred_jp_name[9] = {
-    "JP SECRET CREDITS!  ",
-    "HAYAO NAKAYAMA      ",
-    "HISASHI SUZUKI      ",
-    "SHINOBU TOYODA      ",
-    "YU2  (YUJI NAKA)    ",
-    "BIG ISLAND (OHSHIMA)",
-    "CAROL YAS (YASUHARA)",
-    "DREAMS COME TRUE +BO",
-    "SONIC TEAM 1991 JP! "
-};
-
 /* Live 4KB internal WRAM copy of active `64x64` Special Stage Maze (`l__DATA = 0x1ACD < 0x1F60`, 1.1KB stack free!) */
 uint8_t s_ss_ram[4096];
 static int16_t s_ss_px = 0;          /* renderer origin: Sonic's position in layout cells (8.8) */
@@ -649,12 +615,7 @@ void screens_init_mode(uint8_t mode) BANKED {
     }
 
     if (mode == GM_SEGA) {
-        if (g_frame_counter > 0) {
-            hw_load_fullscreen_screen(0);
-        }
-        if (!g_sega_pcm_playing) {
-            hw_start_sega_chant();
-        }
+        sega_init();
     } else if (mode == GM_TITLE) {
         memset(s_cheat_pos, 0, N_CHEATS);
         title_init();
@@ -752,36 +713,22 @@ void screens_init_mode(uint8_t mode) BANKED {
     } else if (mode == GM_ENDING) {
         sram_save_progress();
         g_cur_act = 19; /* Authentic Green Hill Blooming Flowers Ending Zone! */
-        hw_load_act(19);
-        hw_play_bgm(BGM_ENDING);
-        if ((g_emeralds & 0x3F) == 0x3F) {
-            emerald_load_sprites(0);
-            hw_print_win(0, 0, "GOT ALL 6 EMERALDS  ");
-            hw_print_win(0, 1, "THANKS FOR PLAYING  ");
-        } else {
-            hw_print_win(0, 0, "SONIC THE HEDGEHOG  ");
-            hw_print_win(0, 1, "EGGMAN  TRY AGAIN   ");
-        }
-    } else if (mode == GM_CREDITS) {
+        g_checkpoint_active = 0;
         s_cred_idx = 0;
+        hw_load_act(19);                                     /* its music is BGM_ENDING */
+        ending_init();
+    } else if (mode == GM_CREDITS) {
+        /* a staff page, its demo level, the next page ...: this mode is entered once for every page */
         sram_save_progress();
-        hw_load_fullscreen_screen(2); /* Real converted Sonic 1 Ending/Credits Montage! */
-        set_bkg_palette(7, 1, s_ui_pal);
-        hw_print_win(0, 0, s_cred_en_role[0]);
-        hw_print_win(0, 1, g_jp_credits ? s_cred_jp_name[0] : s_cred_en_name[0]);
-        WX_REG = 7;
-        WY_REG = 128;
-        hw_play_bgm(BGM_CREDITS);
+        if (s_cred_idx > 8) s_cred_idx = 0;
+        cred_page(s_cred_idx);
+        if (s_cred_idx == 0) hw_play_bgm(BGM_CREDITS);
     } else if (mode == GM_TRY_AGAIN) {
         /* `TryAgainEnd`: the text on a plain black screen, Eggman and the emeralds are sprites */
-        hw_load_win_font();
-        set_bkg_palette(6, 2, s_ls_pal);
-        hw_fill_win_rect(0, 0, 20, 18, 80);
-        WX_REG = 7;
-        WY_REG = 0;
+        s_cred_idx = 0;
+        g_demo_mode = 0;
+        cred_page((g_emeralds & 0x3F) == 0x3F ? 10 : 9);
         emerald_load_sprites(1);
-        if ((g_emeralds & 0x3F) == 0x3F) hw_print_win(8, 4, "END");
-        else hw_print_win(5, 4, "TRY AGAIN");
     }
 }
 
@@ -789,12 +736,11 @@ void screens_init_mode(uint8_t mode) BANKED {
  * PER-FRAME MODE STEP (`screens_update_mode`)
  * ============================================================================================ */
 void screens_update_mode(uint8_t mode) BANKED {
-    static const uint8_t s_attract_acts[4] = { 0, 3, 6, 12 }; /* GHZ1 -> MZ1 -> SYZ1 -> SLZ1 */
+    static const uint8_t s_attract_acts[3] = { 0, 3, 6 };     /* the recorded demos: GHZ1, MZ1, SYZ1 */
 
-    /* 1. SEGA Boot Screen + Hardware 15 kHz Wave-RAM Choir Voice (`sega.wav`) -> Title Screen */
+    /* 1. SEGA screen (src/sega_screen.c) -> title screen */
     if (mode == GM_SEGA) {
-        s_mode_timer++;
-        if ((g_joy_pressed & (J_START | J_A | J_SELECT)) || (!g_sega_pcm_playing && s_mode_timer >= 98)) {
+        if (sega_step(s_mode_timer++) || (g_joy_pressed & (J_START | J_A | J_SELECT))) {
             hw_stop_sega_chant();
             g_cur_act = 0;
             g_next_mode = GM_TITLE;
@@ -857,8 +803,8 @@ void screens_update_mode(uint8_t mode) BANKED {
         if (s_mode_timer >= 480) {   /* ~6.3 s of title after the SONIC TEAM card and fade-in (GM_Title: 376 frames) */
             g_demo_mode = 1;
             g_demo_timer = 540;
-            g_cur_act = s_attract_acts[s_attract_idx & 3];
-            s_attract_idx = (s_attract_idx + 1) & 3;
+            g_cur_act = s_attract_acts[s_attract_idx];
+            s_attract_idx = s_attract_idx >= 2 ? 0 : s_attract_idx + 1;
             g_checkpoint_active = 0;
             g_next_mode = GM_LEVEL;
         }
@@ -1131,65 +1077,24 @@ void screens_update_mode(uint8_t mode) BANKED {
     }
 
     if (mode == GM_ENDING) {
-        int16_t old_cx = g_cam_x;
-        s_mode_timer++;
-        g_oam_next = 0;
-        if (s_mode_timer < 180) {
-            g_sonic.x += 2;
-            g_cam_x += 2;
-            hw_stream_viewport_delta(old_cx, g_cam_y);
-            SCX_REG = (uint8_t)(g_cam_x >> 1);
-            g_sonic.anim = ANI_RUN;
-        } else {
-            g_sonic.anim = ANI_WAIT;
-            if ((g_emeralds & 0x3F) == 0x3F) {
-                /* Good ending (`EndSonic` / `EndChaos`): the emeralds leave Sonic's hands and circle ever faster above
-                   him, the screen flashes white and they are gone */
-                uint16_t t = s_mode_timer - 180U;
-                if (t < 346U) {
-                    uint8_t up = t > 48U ? 24 : (uint8_t)(t >> 1);
-                    g_sonic.anim = ANI_LOOKUP;
-                    emerald_circle((g_sonic.x - g_cam_x) >> 1, ((g_sonic.y - g_cam_y) >> 1) - up, t, 0);
-                }
-                if (t == 270U) {                         /* palette 7 (text, bottom cells) goes white with the rest */
-                    uint16_t w[4];
-                    w[0] = w[1] = w[2] = w[3] = 0x7FFF;
-                    set_bkg_palette(7, 1, w);
-                } else if (t == 380U) hw_set_hud_palette(g_ram_vset.bg_pal[0]);
-                if (t >= 256U && t <= 286U) {
-                    if (!(t & 1U)) white_fade(g_ram_vset.bg_pal, (uint8_t)((t - 256U) >> 1));
-                } else if (t >= 346U && t <= 406U) {
-                    if (!(t & 3U)) white_fade(g_ram_vset.bg_pal, (uint8_t)((406U - t) >> 2));
-                }
-            } else {
-                /* Eggman juggling uncollected Chaos Emeralds (`8B Try Again & End Eggman.asm`)! */
-                eggman_draw(126, 68 - ((s_mode_timer >> 2) & 3), 0);
-            }
-        }
-        if (s_mode_timer < 436U || s_mode_timer > 586U) hw_step_palette_cycle();    /* not over the white flash */
-        hw_step_sonic_anim();
-        hw_draw_sonic_sprite();
+        uint8_t skip = (uint8_t)(g_joy_pressed & J_START);
+        if (ending_step() || skip) g_next_mode = GM_CREDITS;
         hw_clear_remaining_oam();
-        if (s_mode_timer >= ((g_emeralds & 0x3F) == 0x3F ? 660U : 260U) || (g_joy_pressed & (J_START | J_A))) {
-            g_next_mode = GM_CREDITS;
+        if (g_hud_dirty) {
+            g_hud_dirty = 0;
+            hw_update_hud_deferred();
         }
         return;
     }
 
     if (mode == GM_CREDITS) {
-        s_mode_timer++;
-        if (s_mode_timer >= 44 || (g_joy_pressed & J_B)) {
-            s_mode_timer = 0;
-            s_cred_idx++;
-            if (s_cred_idx >= 9) {
-                g_next_mode = GM_TRY_AGAIN;
-                return;
+        if (g_joy_pressed & J_START) g_next_mode = GM_TRY_AGAIN;
+        else if (cred_step(s_mode_timer++)) {
+            if (s_cred_idx >= 8) g_next_mode = GM_TRY_AGAIN;
+            else {
+                cred_demo(s_cred_idx++);
+                g_next_mode = GM_LEVEL;
             }
-            hw_print_win(0, 0, s_cred_en_role[s_cred_idx]);
-            hw_print_win(0, 1, g_jp_credits ? s_cred_jp_name[s_cred_idx] : s_cred_en_name[s_cred_idx]);
-        }
-        if (g_joy_pressed & (J_START | J_A)) {
-            g_next_mode = GM_TRY_AGAIN;
         }
         return;
     }

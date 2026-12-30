@@ -10,7 +10,7 @@ ROM_OUT  := sonic.gbc
 CFLAGS   := -msm83:gb -Wf--max-allocs-per-node -Wf1500 -Iinclude -Isrc -Igenerated
 LDFLAGS  := -msm83:gb -Wm-yC -Wm-ynSONIC1GBC -Wl-yt0x1B -Wl-yo128 -Wl-ya4 -Wl-j -Wl-m
 
-ENGINE_SRCS := src/main.c src/physics.c src/objects.c src/screens_and_ss.c src/bosses_and_gimmicks.c src/dle_osc_sram.c src/ghz_objects.c src/zp_mz.c src/zp_syz_slz.c src/zp_lz_sbz.c src/zp_mz2.c src/zp_sbz.c src/decor_apply.c src/title.c src/title_isr.c src/sfx_player.c src/spikes.c src/zp_swing.c src/badniks.c src/prison.c src/eggman.c src/cards.c src/syz_pillar.c src/fz_boss.c src/fz_boss_art.c src/giant_ring.c src/ssr_card.c
+ENGINE_SRCS := src/main.c src/physics.c src/objects.c src/screens_and_ss.c src/bosses_and_gimmicks.c src/dle_osc_sram.c src/ghz_objects.c src/zp_mz.c src/zp_syz_slz.c src/zp_lz_sbz.c src/zp_mz2.c src/zp_sbz.c src/decor_apply.c src/title.c src/title_isr.c src/sfx_player.c src/spikes.c src/zp_swing.c src/badniks.c src/prison.c src/eggman.c src/cards.c src/syz_pillar.c src/fz_boss.c src/fz_boss_art.c src/giant_ring.c src/ssr_card.c src/monitor.c src/sega_screen.c src/credits.c src/ending.c src/ending_art.c
 GEN_SRCS    := $(sort $(wildcard generated/*.c))
 
 ENGINE_OBJS := $(patsubst src/%.c,$(OBJ_DIR)/src_%.o,$(ENGINE_SRCS))

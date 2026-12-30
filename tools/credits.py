@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""
+Staff roll (`GM_Credits`, object 8A) and recorded demos.
+
+The pages are set in the original credits font (`Nem_CreditText`) at full size: halved, its 16x16 outlined letters are
+an unreadable smear. The Mega Drive's lines are up to 240 px wide, so lines that do not fit 160 px are wrapped; the
+heading stays at the upper left and the names below it to the right, as in `Map_Cred`.
+
+Demos: `demodata/*.asm` (`demoinput buttons, frames`) as byte pairs (buttons, frames - 1).
+
+Output: generated/credits_data.h, used by src/credits.c.
+"""
+import os, re, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import zart  # noqa: E402
+import stp_card  # noqa: E402
+from gfx_converter import encode_2bpp_tile  # noqa: E402
+
+GEN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "generated")
+# (heading lines, name lines); "|" pages 0 and 8 have no names. Second list: real names (cheat code)
+PAGES = [
+    (["SONIC", "TEAM", "STAFF"], []),
+    (["GAME PLAN"], ["CAROL YAS"]),
+    (["PROGRAM"], ["YU2"]),
+    (["CHARACTER", "DESIGN"], ["BIGISLAND"]),
+    (["DESIGN"], ["JINYA", "PHENIX RIE"]),
+    (["SOUND", "PRODUCE"], ["MASATO", "NAKAMURA"]),
+    (["SOUND", "PROGRAM"], ["JIMITA", "MACKY"]),
+    (["SPECIAL", "THANKS"], ["FUJIO", "MINEGISHI", "PAPA"]),
+    (["PRESENTED", "BY", "SEGA"], []),
+    (["TRY AGAIN"], []), (["END"], []),
+]
+REAL = {1: ["H YASUHARA"], 2: ["YUJI NAKA"], 3: ["NAOTO", "OHSHIMA"], 4: ["JINYA ITOH", "RIEKO", "KODAMA"],
+        6: ["HIROSHI", "KUBOTA", "YUKIFUMI", "MAKINO"]}
+DEMOS = ["Ending - GHZ1", "Ending - MZ", "Ending - SYZ", "Ending - LZ", "Ending - SLZ", "Ending - SBZ1", "Ending - SBZ2",
+         "Ending - GHZ2", "Intro - GHZ", "Intro - MZ", "Intro - SYZ"]
+START = ["ghz1 (Credits demo 1)", "mz2 (Credits demo)", "syz3 (Credits demo)", "lz3 (Credits demo)", "slz3 (Credits demo)",
+         "sbz1 (Credits demo)", "sbz2 (Credits demo)", "ghz1 (Credits demo 2)"]
+
+
+def letters():
+    out = {" ": (None, 1)}
+    for l in open(os.path.join(zart.S1, "_maps", "Credits.asm")):
+        g = re.search(r"spritePiece\s+\S+ \S+ (\d), 2, \$?(\w+), .*; ([A-Z0-9])\s*$", l)
+        if g and g[3] not in out:
+            out[g[3]] = (int(g[2], 16), int(g[1]))
+    return out
+
+
+def main():
+    font = letters()
+    art = zart.nem_tiles(zart.NEM["Nem_CreditText"])
+    pal = np.array(zart.sonic_line(), np.float32)
+    used = sorted({c for a, b in PAGES for s in a + b for c in s} | {c for v in REAL.values() for s in v for c in s} - {" "})
+    used = [c for c in used if c != " "]
+    tiles, first = [bytes(16)], {}
+    for c in used:
+        t0, w = font[c]
+        first[c] = len(tiles)
+        for k in range(w * 2):                                    # column by column: top, bottom
+            t = art[t0 + k]
+            rgb = np.where((t > 0)[:, :, None], pal[t], 0)
+            idx = ((rgb[:, :, None] - stp_card.PAL[None, None]) ** 2).sum(3).argmin(2).astype(np.uint8)
+            tiles.append(encode_2bpp_tile(idx))
+    assert len(tiles) <= 128, len(tiles)
+    width = lambda s: sum(font[c][1] for c in s)
+
+    def page(head, names, centre):
+        """bytes: per letter x, y, first tile, width; 255 ends the page"""
+        n = len(head) + len(names)
+        step = 3 if n <= 5 else 2
+        h = n * step - (step - 2) + (1 if names and n <= 5 else 0)
+        y, out = (18 - h) // 2, []
+        ind = 1 if max(map(width, head)) <= 18 else 0
+        for k, s in enumerate(head + names):
+            if k == len(head) and n <= 5: y += 1
+            w = width(s)
+            assert w <= 20, (s, w)
+            if centre: x = (20 - w) // 2
+            elif k < len(head): x = ind
+            else: x = 19 - max(map(width, names)) + (max(map(width, names)) - w) // 2
+            x = max(0, min(x, 20 - w))
+            for c in s:
+                if c != " ": out += [x, y, first[c], font[c][1]]
+                x += font[c][1]
+            y += step
+        return out + [255]
+    pages, offs = [], []
+    for real in (0, 1):
+        for i, (a, b) in enumerate(PAGES):
+            offs.append(len(pages))
+            pages += page(a, REAL.get(i, b) if real else b, not b)
+    # TRY AGAIN / END stand near the bottom, below Eggman (`$30` under the centre)
+    demos, doffs = [], []
+    BIT = {"U": 1, "D": 2, "L": 4, "R": 8, "B": 0x10, "C": 0x20, "A": 0x40}
+    for d in DEMOS:
+        doffs.append(len(demos))
+        for l in open(os.path.join(zart.S1, "demodata", d + ".asm")):
+            m = re.match(r"\s*demoinput\s+(\w*)\s*,\s*(\$?)(\w+)", l)
+            if m:
+                n = int(m[3], 16 if m[2] else 10)
+                demos += [sum(BIT[c] for c in m[1]), (n - 1) & 255]
+        demos += [0, 255, 0, 255, 0, 255, 0, 255]
+    start = []
+    for s in START:
+        b = open(os.path.join(zart.S1, "startpos", "Credits Demos", s + ".bin"), "rb").read()
+        start += [b[0] << 8 | b[1], b[2] << 8 | b[3]]
+    out = ["/* Auto-generated by tools/credits.py - do not edit. */", f"#define CRED_TILES {len(tiles)}", f"#define CRED_PAGES {len(PAGES)}"]
+    arr = lambda n, d, t="uint8_t": out.append(f"static const {t} {n}[] = {{ " + ",".join(map(str, d)) + " };")
+    arr("cred_tiles", b"".join(tiles))
+    arr("cred_pages", pages)
+    arr("cred_page_offs", offs, "uint16_t")
+    arr("cred_pal", [int(round(c[0] * 31 / 255)) | int(round(c[1] * 31 / 255)) << 5 | int(round(c[2] * 31 / 255)) << 10 for c in stp_card.PAL], "uint16_t")
+    arr("demo_data", demos)
+    arr("demo_offs", doffs, "uint16_t")
+    arr("cred_start", start, "int16_t")
+    open(os.path.join(GEN, "credits_data.h"), "w").write("\n".join(out) + "\n")
+    print("letters", "".join(used), "tiles", len(tiles), "pages", len(pages), "demos", len(demos))
+
+
+if __name__ == "__main__":
+    main()

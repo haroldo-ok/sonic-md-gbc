@@ -578,6 +578,18 @@ void spawn_try_place_b127(uint16_t idx, int16_t ox, int16_t oy, uint8_t oid, uin
             }
         }
     }
+    if (!slot && (uint16_t)(oy - g_cam_y + 96) < 448U) {
+        /* All 24 slots are taken (the Mega Drive has 96 for level objects) and this one is about to be seen: give it
+           the slot of an object far above or below the view, or of an off-screen ring if it is not a ring itself.
+           The evicted entry spawns again when the view gets near it. */
+        for (s = MAX_ACTIVE_OBJS, o = g_objs; s != 0U; s--, o++) {
+            uint8_t eid = o->id;
+            uint16_t ey = (uint16_t)(o->y - g_cam_y + 336);
+            if (o->spawn_slot >= 512U || o == g_stand_obj || eid == 0x0D || eid == 0x3E || eid == 0x4B || eid == 0x3D) continue;
+            if (ey > 928U) { slot = o; break; }
+            if (eid == 0x25 && oid != 0x25 && ((uint16_t)(o->x - g_cam_x + 8) > 336U || ey < 328U || ey > 600U)) slot = o;
+        }
+    }
     if (slot) {
         uint8_t si = 0;
         const ActiveObj *q = g_objs;

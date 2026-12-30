@@ -845,12 +845,15 @@ static void ring_collect(ActiveObj *o) {
     g_obj_taken[o->spawn_slot >> 3] |= (uint8_t)(1 << (o->spawn_slot & 7));
     o->active = 0;
 }
+static void ring_queue_sprite(ActiveObj *o) {
+    if (ring_sprite_step(o)) hw_queue_bkg_ring(o->x, o->y);
+}
 static void ring_queue_slow(ActiveObj *o) {
     hw_queue_bkg_ring(o->x, o->y);
 }
 
 /* Per-frame stage ring (`0x25`), hand-written; same tests in the same order as the C version it replaces:
-     dx = x - cam_x: outside [-160, 480] -> despawn;  sx = dx >> 1 outside [-20, 180] or sy outside [-24, 152] -> skip;
+     dx = x - cam_x: outside [-64, 400] -> despawn;  sx = dx >> 1 outside [-20, 180] or sy outside [-24, 152] -> skip;
      Sonic alive and |x| within [-17, 17], |y| within [-23, 23] of the ring -> collect (`ring_collect`);
      otherwise queue the BG overlay cell: outside the 32x32-cell window -> nothing; fast path when this ring is the
      next entry of last frame's drawn sequence (`RING_SEQ[s_seq_k]`), else `hw_queue_bkg_ring` (`ring_queue_slow`).
@@ -885,17 +888,17 @@ static void step_ring_obj(ActiveObj *o) __naked {
     ld   (_c2_oy0), a
     ld   a, h
     ld   (_c2_oy1), a
-    ; (uint16)(dx + 160) > 640 -> despawn
+    ; (uint16)(dx + 64) > 464 -> despawn (rings must not crowd the 24 object slots; hw_scan_spawn_objects)
     push de
-    ld   de, #160
+    ld   de, #64
     add  hl, de
     pop  de
     ld   a, h
-    cp   a, #2
+    cp   a, #1
     jr   c, 801$
     jp   nz, 890$
     ld   a, l
-    cp   a, #0x81
+    cp   a, #0xD1
     jp   nc, 890$
 801$:
     ; (uint16)(dx + 40) > 401 -> off screen (sx outside [-20, 180])
@@ -1004,6 +1007,12 @@ static void step_ring_obj(ActiveObj *o) __naked {
     cp   a, #0x31
     ret  nc
 812$:
+    ; o->state (offset 17): 1 = background ring; 0 not known yet / 2 in front of scenery -> sprite
+    ld   hl, #17
+    add  hl, de
+    ld   a, (hl)
+    dec  a
+    jp   nz, _ring_queue_sprite
     ; fast path needs s_seq_match && s_seq_k < s_seq_n && RING_SEQ[k] == key
     ld   a, (_s_seq_match)
     or   a, a
@@ -1271,35 +1280,18 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
 
         /* --- ITEM MONITOR (`0x26` — `26 Monitor.asm` with true icon per subtype!) --- */
         if (id == 0x26) {
-            uint8_t sub = o->subtype & 0x0F;
-            uint8_t mon_tile, mon_pal;
-            if (sonic_spinning && box_overlap(g_sonic.x, g_sonic.y, 12, 18, o->x, o->y, 14, 14)) {
-                if (g_sonic.ysp > 0) g_sonic.ysp = -g_sonic.ysp;
+            if (monitor_step(o, sx, sy, sonic_spinning)) {              /* src/monitor.c */
                 /* `26 Monitor.asm`: the monitor breaks now (`sfx_BreakItem`); the power-up icon (`Pow_Move`) rises at
                  * -$300 slowing by $18 a frame and only gives its reward, with its own sound, 32 frames later.
                  * Giving it on the break frame let the break sound swallow the ring monitor's ring sound. */
                 if (s_pow_timer) monitor_reward(s_pow_sub);
-                s_pow_sub = sub;
+                s_pow_sub = o->subtype & 0x0F;
                 s_pow_timer = 32;
                 hw_play_sfx(SFX_BREAK);
                 g_obj_taken[o->spawn_slot >> 3] |= (uint8_t)(1 << (o->spawn_slot & 7));
                 o->state = 99;
                 o->timer = 22;
-        return 0;
             }
-            if (!sonic_spinning && g_sonic.ysp >= 0 &&
-                box_overlap(g_sonic.x, g_sonic.y + 16, 10, 6, o->x, o->y - 12, 14, 6)) {
-                g_sonic.y = o->y - 30;
-                g_sonic.y_sub = (int32_t)g_sonic.y << 8;
-                g_sonic.ysp = 0;
-                g_sonic.on_ground = 1;
-            }
-            if (sub == 0x03)      { mon_tile = SPR_TILE_MONITOR + 4;  mon_pal = 1; } /* Speed Shoes (Red) */
-            else if (sub == 0x04) { mon_tile = SPR_TILE_MONITOR + 8;  mon_pal = 4; } /* Shield (Cyan-Blue) */
-            else if (sub == 0x05 || sub == 0x07) { mon_tile = SPR_TILE_MONITOR + 12; mon_pal = 2; } /* Invincibility (Gold) */
-            else if (sub == 0x01 || sub == 0x02) { mon_tile = SPR_TILE_MONITOR + 16; mon_pal = (sub == 0x01) ? 1 : 0; } /* 1UP Sonic / Eggman */
-            else                  { mon_tile = SPR_TILE_MONITOR;      mon_pal = 2; } /* Super 10-Ring (Gold) */
-            hw_put_sprite16(sx, sy, mon_tile, mon_pal);
         return 0;
         }
 
@@ -1502,6 +1494,12 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
         return 0;
         }
 
+        /* --- ENDING ANIMALS (`28 Animals.asm`, subtypes $A-$14: `src/ending.c`, bank 62) --- */
+        if (id == 0x28) {
+            if (o->subtype >= 0x0A) ending_animal(o);
+        return 0;
+        }
+
         /* --- EGG PRISON (`0x3E` body / button: `src/prison.c`, bank 9) --- */
         if (id == 0x3E) {
             prison_object(o);
@@ -1615,7 +1613,7 @@ void objects_update_and_draw(void) BANKED {
             if (id == 0x25 && o->state != 99) {
                 /* Rings far above/below the camera free their slot (the spawn walker brings them back when the camera
                    nears them). The slot pool is small, so off-screen rings must not crowd out the visible ones. */
-                if ((uint16_t)(o->y - g_cam_y + 160) > 640U) o->active = 0;
+                if ((uint16_t)(o->y - g_cam_y + 64) > 464U) o->active = 0;
                 else step_ring_obj(o);
             }
             else if (id == 0x85) {

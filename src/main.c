@@ -504,20 +504,23 @@ void hw_install_bass_wave(void) {
     NR30_REG = 0x80;
 }
 
+/* SEGA voice: 4-bit samples at 16384 Hz through the running wave channel. The channel loops over its 32 samples (512
+   loops a second); every 122 us the timer interrupt writes the next two samples into the byte that has just been
+   played, which is heard one loop later. On a Game Boy Color a write to wave RAM while the channel plays always goes
+   to the byte being played, whatever the address, so no channel restart (and no click) is needed. The address counts
+   along for emulators that take it literally. Timer and channel run off the same clock and stay in step. */
+#include "sega_voice.h"
+#ifndef SEGA_PHASE
+#define SEGA_PHASE 253U
+#endif
 volatile uint8_t g_sega_pcm_playing = 0;
 static volatile uint16_t s_sega_idx = 0;
-static uint8_t s_sega_prev_b = 0xFF;
-
-static const uint8_t s_sega_nr32_lut[4] = { 0x00U, 0x60U, 0x40U, 0x20U };
-static uint8_t s_sega_shift = 0;
-static uint8_t s_sega_sub = 0;
 
 void hw_stop_sega_chant(void) {
     if (!g_sega_pcm_playing) return;
     g_sega_pcm_playing = 0;
-    s_sega_sub = 0;
-    s_sega_prev_b = 0xFF;
     TAC_REG = 0x00;
+    ENABLE_OAM_DMA;
     NR32_REG = 0x00;
     hw_install_bass_wave();
     NR30_REG = 0x00;
@@ -528,9 +531,6 @@ void hw_start_sega_chant(void) {
     volatile uint8_t *w = (volatile uint8_t *)0xFF30U;
     uint8_t i;
     s_sega_idx = 0;
-    s_sega_sub = 0;
-    s_sega_shift = 0;
-    s_sega_prev_b = 0xFF;
     g_sega_pcm_playing = 1;
     s_bgm_ptr = 0;
     g_ch1_note[2] = 0;
@@ -542,46 +542,40 @@ void hw_start_sega_chant(void) {
     NR50_REG = 0x77;
     NR51_REG = 0x44;
     NR30_REG = 0x00;
-    for (i = 0; i < 16U; i++) w[i] = 0xFFU;
-    NR32_REG = 0x00;
-    NR30_REG = 0x80;
-    NR33_REG = 0x00U;
-    NR34_REG = 0x87U;
-    /* Hardware `8,738 Hz` 1st-order Delta-Sigma DAC over CH3 `[0, 3, 7, 15]` (`TMA = 241`, `TAC = 0x06`) —
-     * below the `9,257 Hz` ISR ceiling so `main()` never starves and runs at full `60 FPS` from frame 1! */
-    TMA_REG = 241U;
-    TIMA_REG = 254U;
-    TAC_REG = 0x06U;
+    for (i = 0; i < 16U; i++) w[i] = 0x88U;
+    TAC_REG = 0;
+    DISABLE_OAM_DMA;                              /* 80 us with interrupts off: a sample would get lost each frame */
+    TMA_REG = 192U;                               /* 64 ticks of 524288 Hz (double speed) = 2 samples */
+    __critical {
+        NR30_REG = 0x80;
+        NR32_REG = 0x20;
+        NR33_REG = 0x80U;                         /* period 128: 16384 samples a second */
+        NR34_REG = 0x87U;
+        TIMA_REG = SEGA_PHASE;
+        TAC_REG = 0x05U;
+    }
 }
 
 void hw_sega_pcm_tim_isr(void) {
-    uint8_t prev;
-    if (!g_sega_pcm_playing || g_game_mode != GM_SEGA) {
+    uint8_t prev, b;
+    uint16_t idx = s_sega_idx;
+    if (!g_sega_pcm_playing || g_game_mode != GM_SEGA || idx >= SEGA_VOICE_LEN) {
         hw_stop_sega_chant();
         return;
     }
-    if (s_sega_sub == 0U) {
-        uint16_t idx = s_sega_idx;
-        if (idx >= 3610U) {
-            hw_stop_sega_chant();
-            return;
-        }
-        s_sega_idx = idx + 1U;
-        prev = CURRENT_BANK;
-        SWITCH_ROM(PCM_SEGA_BANK);
-        s_sega_shift = sega_wave_pcm[idx];
-        SWITCH_ROM(prev);
-        s_sega_sub = 4U;
-        g_sound_events++;
-    }
-    NR32_REG = s_sega_nr32_lut[s_sega_shift & 3U];
-    s_sega_shift >>= 2;
-    s_sega_sub--;
+    s_sega_idx = idx + 1U;
+    prev = CURRENT_BANK;
+    SWITCH_ROM(SEGA_VOICE_BANK);
+    b = sega_voice[idx];
+    SWITCH_ROM(prev);
+    ((volatile uint8_t *)0xFF30U)[(uint8_t)idx & 15U] = b;
+    g_sound_events++;
 }
 
 static volatile uint8_t s_vbl_joy_latch = 0;
 
 void hw_sound_isr(void) {
+    LCDC_REG |= LCDCF_OBJON;                         /* turned off at the HUD bar */
     g_sound_isr_ticks++;
     /* Sonic 1's invincibility timer is 20*60 VBlanks, not rendered game-loop iterations. */
     if (g_game_mode == GM_LEVEL && !g_paused &&
@@ -1565,7 +1559,7 @@ void hw_load_act(uint8_t act_idx) {
     set_sprite_palette(0, 8, g_default_obj_pals);
     if (g_ram_act.vset_idx == 0) set_sprite_palette(6, 2, g_ghz_obj_pal67);   /* GHZ: dirt/wood + grass for bridge, ledge, platforms */
     else set_sprite_palette(6, 2, g_zp_pal67[g_ram_act.vset_idx]);            /* other zones: platform / block / hazard colours */
-    hw_play_bgm(g_ram_act.music_id);
+    if (g_demo_mode < 2) hw_play_bgm(g_ram_act.music_id);   /* the credits music plays on in the credits' demos */
     hw_refresh_full_viewport();
 
     /* Hold the card (`Card_Wait`), slide it out to uncover the act, then bring back the font and the HUD bar */
@@ -1578,7 +1572,10 @@ void hw_load_act(uint8_t act_idx) {
     hw_set_hud_palette(pal_ram[0]);                  /* [backdrop, black, yellow, white]: HUD + BG rings */
     hw_update_hud();
     WX_REG = 7;
-    WY_REG = 128;
+    WY_REG = g_demo_mode < 2 ? 128 : 144;            /* no HUD in the credits' demos */
+    LYC_REG = 127;                                   /* no sprites over the HUD bar (`title_lcd_isr`) */
+    STAT_REG = STATF_LYC;
+    if (g_demo_mode < 2) set_interrupts(VBL_IFLAG | TIM_IFLAG | LCD_IFLAG);
     g_paused = 0;
     g_joy = joypad();
     g_joy_prev = g_joy;
@@ -1670,30 +1667,6 @@ int16_t hw_sin(uint8_t angle) {
 
 int16_t hw_cos(uint8_t angle) {
     return hw_sin((uint8_t)(angle + 64U));
-}
-
-uint8_t hw_read_demo_input(uint8_t demo_idx) {
-    uint8_t prev = CURRENT_BANK;
-    uint16_t base;
-    if (g_demo_btn_timer == 0) {
-        SWITCH_ROM(5);
-        base = s1_demo_offsets[demo_idx % 13];
-        g_demo_btn = s1_demo_data[base + g_demo_pos];
-        g_demo_btn_timer = s1_demo_data[base + g_demo_pos + 1] + 1;
-        g_demo_pos += 2;
-        SWITCH_ROM(prev);
-    }
-    g_demo_btn_timer--;
-    /* Translate Mega Drive pad bits (`0x01=Up,0x02=Dn,0x04=L,0x08=R,0x70=ABC`) to GBDK joypad bits */
-    {
-        uint8_t j = 0;
-        if (g_demo_btn & 0x01) j |= J_UP;
-        if (g_demo_btn & 0x02) j |= J_DOWN;
-        if (g_demo_btn & 0x04) j |= J_LEFT;
-        if (g_demo_btn & 0x08) j |= J_RIGHT;
-        if (g_demo_btn & 0x70) j |= J_A;
-        return j;
-    }
 }
 
 /* ============================================================================================
@@ -2852,8 +2825,8 @@ void hw_scan_spawn_objects(void) {
         const uint8_t *q = s_sc_p;
         int16_t ex = (int16_t)((uint16_t)q[0] | ((uint16_t)q[1] << 8));
         int16_t ey = (int16_t)((uint16_t)q[2] | ((uint16_t)q[3] << 8));
-        /* Rings only spawn near the vertical view (same band as the object despawn in `objects.c`) */
-        if (!(q[4] == 0x25 && (uint16_t)(ey - g_cam_y + 96) > 480U))
+        /* Rings only spawn near the view (inside the band in which `objects.c` keeps them) */
+        if (!(q[4] == 0x25 && ((uint16_t)(ey - g_cam_y + 48) > 384U || (uint16_t)(ex - g_cam_x + 48) > 432U)))
             spawn_try_place_b127(s_sc_idx, ex, ey, q[4], q[5]);
         s_sc_p = q + 6;
         s_sc_idx++;
@@ -2887,7 +2860,7 @@ void main(void) {
     g_game_mode = GM_SEGA;
     g_next_mode = GM_SEGA;
     g_mode_init_done = 0;
-    hw_load_fullscreen_screen(0);
+    sega_init();
 
     /* Turn LCD ON ONCE with BG ($8800, $9800) + Window ($9C00) + Sprites ON — NEVER turned off again! */
     LCDC_REG = LCDCF_ON | LCDCF_BG8800 | LCDCF_BG9800 | LCDCF_BGON | LCDCF_WIN9C00 | LCDCF_WINON | LCDCF_OBJ8 | LCDCF_OBJON;
@@ -2898,7 +2871,6 @@ void main(void) {
         add_TIM(hw_sega_pcm_tim_isr);
     }
     set_interrupts(VBL_IFLAG | TIM_IFLAG);
-    hw_start_sega_chant();
 
     while (1) {
         uint8_t latched = 0;

@@ -393,7 +393,6 @@ int16_t hw_ceil_distance(int16_t px, int16_t py);
 int16_t hw_wall_distance(int16_t px, int16_t py, int8_t dir);
 int16_t hw_sin(uint8_t angle);
 int16_t hw_cos(uint8_t angle);
-uint8_t hw_read_demo_input(uint8_t demo_idx);
 void hw_step_sonic_anim(void);
 void hw_draw_sonic_sprite(void);
 void hw_scan_spawn_objects(void);
@@ -415,6 +414,17 @@ void spikes_object(ActiveObj *o) BANKED;   /* src/spikes.c (bank 9) */
 void prison_object(ActiveObj *o) BANKED;   /* src/prison.c (bank 9) */
 uint8_t fz_boss_step(ActiveObj *o) BANKED;   /* src/fz_boss.c (bank 50) */
 void fz_boss_load(void) BANKED;
+uint8_t monitor_step(ActiveObj *o, int16_t sx, int16_t sy, uint8_t spinning) BANKED;    /* src/monitor.c (bank 120) */
+uint8_t ring_sprite_step(ActiveObj *o) BANKED;
+void cred_page(uint8_t n) BANKED;                   /* src/credits.c (bank 78) */
+uint8_t cred_step(uint16_t t) BANKED;
+void cred_demo(uint8_t n) BANKED;
+uint8_t demo_input(uint8_t *pressed) BANKED;
+void ending_init(void) BANKED;                      /* src/ending.c (bank 62) */
+uint8_t ending_step(void) BANKED;
+void ending_animal(ActiveObj *o) BANKED;
+void sega_init(void) BANKED;                       /* src/sega_screen.c (bank 76) */
+uint8_t sega_step(uint16_t t) BANKED;
 void giant_ring_step(ActiveObj *o, int16_t sx, int16_t sy) BANKED;   /* src/giant_ring.c (bank 52) */
 void emerald_draw_results(uint8_t row) BANKED;
 void emerald_palettes(uint16_t *to) BANKED;                          /* the 6 palettes of the results screen */

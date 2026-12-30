@@ -8,6 +8,35 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 00000000000000000000000. Original SEGA Screen, Ending and Staff Roll; Solid Monitors, Visible Rings (2026-12-29)
+
+- **SEGA screen as in `GM_Sega`**: plain white, a light band sweeps through the blank letters (`PalCycle_Sega`, all 51
+  steps), the blue logo fades in, then the voice speaks. `tools/sega_screen.py`, `src/sega_screen.c` (bank 76).
+- **SEGA voice: 4-bit samples at 16384 Hz** (it was 2-bit at 9 kHz). The wave channel loops while the timer interrupt writes
+  the next two samples into the byte just played; no restarts, so no clicks. Against `sega.wav` on SameBoy's
+  cycle-accurate sound chip: 13.6 dB signal-to-noise up to 7 kHz, before 0.1 dB. Sprite DMA is off while it plays.
+- **Ending as in `GM_Ending`** (`src/ending.c`, `tools/ending.py`): Sonic runs left past the animals (object 28, their own
+  movements), skids at X `$90`, stops at `$A0`. With all emeralds he looks at his hands, they circle ever faster, the screen
+  turns white, the flowers are out, he is confused, and leaps at the camera; without them he waits and leaps. "SONIC THE
+  HEDGEHOG" slides in and stays 5 seconds. The big Sonic is drawn on the background with 24 sprites for extra colours.
+  - Shown with fewer animals than the original on the last screen (9 of 21): the sprite hardware cannot show more.
+- **Staff roll as in `GM_Credits`** (`src/credits.c`, `tools/credits.py`): nine pages in the original font, and between them
+  the eight recorded demos (GHZ1, MZ2, SYZ3, LZ3, SLZ3, SBZ1, SBZ2, GHZ1) with the credits music playing on; then TRY AGAIN
+  or END in the same font. Lines wider than 160 px are wrapped. START skips to the end.
+- **Demos really play**: the converter did not know the `demoinput` macro, so every demo was empty and Sonic stood still,
+  also in the title screen's demos.
+- **Monitors are solid** (`Mon_SolidSides`, `React_Monitor`; `src/monitor.c`): walking into one stops and pushes, bumping one
+  from below makes it hop and fall. Sonic used to walk through them.
+- **Rings in front of scenery are visible.** A stage ring is drawn on the background, which only works over empty cells;
+  the others could be collected but were invisible (46 of 155 in GHZ1) or cut in half (37). They are sprites now.
+- **Objects no longer show before their place comes into view.** Sprites are in front of the HUD bar, so anything just
+  below the view appeared over the bar. A line interrupt turns sprites off there. Rings also spawn closer to the view and
+  far-away objects give up their slot when all 24 are taken, which removes most late pop-ins.
+- Tests: `test_monitors_are_solid_from_the_side`, `test_rings_in_front_of_scenery_are_visible`,
+  `test_no_sprites_over_the_hud_bar`, `test_ending_follows_the_original`, `test_credits_pages_and_demos`.
+- Known limits: with every animal around, the run runs at 30-50 frames a second; the recorded demos were made for the
+  Mega Drive's timing, so some drift from the original's path. `sonic-30fps.gbc` was not rebuilt.
+
 ### 0000000000000000000000. Music in Key, Softer Snare (2026-12-26)
 
 - **Off-key arpeggios fixed** (reported for the start of Green Hill). The original's opening chords (E-G-B, D-F-A) begin
@@ -615,6 +644,8 @@ What changed:
 
 
 ### 3. Parallax-Free Levels, Collectible BG-Tile Rings & `9.26 kHz` `"SEGA"` Intro Voice
+
+(The voice described here was replaced on 2026-12-29: 4-bit samples at 16384 Hz, see the top of this list.)
 - **Parallax layer removed; foreground and non-parallax visuals retained (`src/main.c`)**:
   - World-span rendering no longer fills empty foreground cells from the independently scrolling parallax layout. The foreground map, HUD, zone palette, and existing non-parallax screen/level visuals remain intact.
 - **Stage rings rendered on the background tile layer without losing pickup behavior (`src/objects.c`, `src/main.c`, `tools/convert_all_helpers.py`, `tools/convert_all.py`)**:
@@ -697,7 +728,7 @@ Each code toggles: a ring chime means *on*, a click means *off*. Cheats last unt
 | `A, B, A, B, B, A` | **Infinite Lives**: losing a life never decrements the counter |
 | `B, UP, A, DOWN, DOWN` | **No Enemies**: badniks never spawn (bosses, hazards and projectiles from bosses remain) |
 | `UP, B, DOWN, B, LEFT, B, RIGHT, B` | Debug Mode (`SELECT` toggles in-level placement) |
-| `DOWN, DOWN, DOWN, LEFT, RIGHT` | Japanese Staff Credits |
+| `DOWN, DOWN, DOWN, LEFT, RIGHT` | Staff roll with the staff's real names |
 
 ---
 

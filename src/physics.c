@@ -585,19 +585,20 @@ void physics_update_level(void) BANKED {
     int16_t old_cy = g_cam_y;
 
     if (g_demo_mode) {
-        if (pressed & (J_START | J_A | J_SELECT)) {
-            g_demo_mode = 0;
-            g_next_mode = GM_TITLE;
-            return;
-        }
-        pad = hw_read_demo_input(g_cur_act % 4);
-        pressed = pad & ~g_joy_prev;
+        /* a title demo returns to the title, one of the credits' demos to the next page; START skips the credits */
+        uint8_t next = g_demo_mode >= 2 ? GM_CREDITS : GM_TITLE;
         if (g_demo_timer > 0) g_demo_timer--;
-        if (g_demo_timer == 0) {
+        if (g_demo_mode >= 2 ? (pressed & J_START) : (pressed & (J_START | J_A | J_SELECT))) {
+            g_demo_timer = 0;
+            if (g_demo_mode >= 2) next = GM_TRY_AGAIN;
+        }
+        if (g_demo_timer == 0 || (g_sonic.dead && g_demo_timer < 400)) {
             g_demo_mode = 0;
-            g_next_mode = GM_TITLE;
+            g_checkpoint_active = 0;
+            g_next_mode = next;
             return;
         }
+        pad = demo_input(&pressed);
     } else {
         if (pressed & J_START) {
             g_paused = !g_paused;
@@ -892,7 +893,7 @@ void physics_update_level(void) BANKED {
     /* Run Authentic `DynamicLevelEvents.asm` BEFORE `Sonic_LevelBound` (`01 Sonic.asm` exact order)! */
     if (((g_frame_counter & 3) == 0) || g_boss_active || g_sonic.y > g_dyn_bottom_bound) {
         dle_update_act_boundaries();
-        if (g_next_mode != GM_LEVEL) return;
+        if (g_next_mode != g_game_mode) return;
     }
 
     /* Horizontal Level Boundaries */

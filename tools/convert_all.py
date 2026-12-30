@@ -226,7 +226,7 @@ def main() -> None:
             "SBZ1":   (56, 40, 72),
             "SBZ2":   (24, 36, 112),
             "SBZ3":   (12, 48, 88),
-            "ENDING": (32, 48, 224),
+            "ENDING": (0, 148, 255),
         }
         sr, sg, sb_c = zone_sky_rgb8[vs_name]
         cram64[0] = rgb8_to_rgb555(sr, sg, sb_c)
@@ -361,7 +361,7 @@ def main() -> None:
         (16, "SCRAP BRAIN 2", "SBZ", 2, 6, "sbz2.bin", "sbz2bg.bin",        "sbz2.bin",        "sbz2.bin", 0x0000, 0x1E40, 0x0000, 0x0800, 0x86, 0x7FFF),
         (17, "SCRAP BRAIN 3", "SBZ", 3, 7, "sbz3.bin", "lzbg.bin",          "sbz3.bin",        "sbz3.bin", 0x0000, 0x20BF, 0x0000, 0x0720, 0x86, 0x0228),
         (18, "FINAL ZONE",    "FZ",  1, 6, "sbz2.bin", "sbz2bg.bin",        "fz.bin",          "fz.bin",   0x2080, 0x2560, 0x0510, 0x05B0, 0x8D, 0x7FFF),
-        (19, "ENDING",        "END", 1, 8, "ending.bin","ghzbg.bin",        "ending.bin",      "end1.bin", 0x0000, 0x0DC0, 0x0110, 0x01B0, 0x8B, 0x7FFF),
+        (19, "ENDING",        "END", 1, 8, "ending.bin","ghzbg.bin",        "ending.bin",      "end1.bin", 0x0000, 0x0DC0, 0x00F0, 0x00F0, 0x8B, 0x7FFF),
     ]
 
     act_headers = []

@@ -10,6 +10,8 @@
 #include "cards_data.h"
 
 static const uint16_t s_black[4] = { 0, 0, 0, 0 };
+/* the credits' demos and the ending have no title card */
+#define NO_CARD (g_demo_mode >= 2 || g_game_mode == GM_ENDING)
 #define GOT_Y 5                                       /* end-of-act card rows on the full-screen window */
 
 /* Load card `id`: its tiles to 81.. (blank to 80) and palette 7. */
@@ -58,6 +60,15 @@ static void card_draw(uint8_t id, uint8_t dx, uint8_t yoff) {
 void card_title_show(uint8_t act) BANKED {
     uint8_t i, dx;
     if (act >= 20) act = 0;
+    if (NO_CARD) {                                     /* black meanwhile */
+        for (i = 0; i < 8; i++) set_bkg_palette(i, 1, s_black);
+        g_oam_next = 0;
+        hw_clear_remaining_oam();
+        hw_fill_win_rect(0, 0, 20, 18, 80);
+        WY_REG = 0;
+        WX_REG = 7;
+        return;
+    }
     WX_REG = 167;                                      /* hidden while it is drawn */
     card_prepare(act);
     hw_fill_win_rect(0, 0, 20, 18, 80);
@@ -79,6 +90,7 @@ void card_title_show(uint8_t act) BANKED {
 /* Title card leaves to the right (16 px a frame) uncovering the act. */
 void card_title_out(void) BANKED {
     uint8_t wx;
+    if (NO_CARD) { WX_REG = 167; return; }
     for (wx = 7; wx < 167; wx += 16) {
         WX_REG = wx;
         vsync();

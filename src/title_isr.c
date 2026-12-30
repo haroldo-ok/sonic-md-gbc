@@ -8,10 +8,14 @@
 
 /* LYC chain (raw STAT vector, no GBDK dispatcher, so no extra WRAM): TISR_LYC[i] is the line *before* a band
    starts; the handler waits for that line's HBlank and writes TISR_SCX[i], so the new SCX applies from the band's
-   first line. The list ends with 0xFF. Only enabled on the title screen (IE bit 1). */
+   first line. The list ends with 0xFF. Enabled on the title screen and in levels
+   (IE bit 1); in levels (WY = 128) it hides sprites on the HUD bar. */
 void title_lcd_isr(void) __naked {
     __asm
     push af
+    ldh  a, (_LCDC_REG + 0)
+    and  a, #4                  ; 8x16 sprites: only the title screen
+    jr   z, 5$
     push hl
     ld   a, (0xAF00)
     and  a, #15
@@ -38,6 +42,28 @@ void title_lcd_isr(void) __naked {
     sub  a, #0x10
     ld   (0xAF00), a
     pop  hl
+    pop  af
+    reti
+    ; Levels: the HUD bar is the window from line 128. Sprites are always in front of the window, so objects just
+    ; below the view used to show over the bar, before the ground they stand on. Turn sprites off in the HBlank of
+    ; line 127; hw_sound_isr (VBlank) turns them on again.
+5$:
+    ldh  a, (_WY_REG + 0)
+    cp   a, #128
+    jr   nz, 7$
+    ldh  a, (_LY_REG + 0)
+    cp   a, #127
+    jr   c, 7$
+    cp   a, #143
+    jr   nc, 7$
+6$:
+    ldh  a, (_STAT_REG + 0)
+    and  a, #3
+    jr   nz, 6$
+    ldh  a, (_LCDC_REG + 0)
+    and  a, #0xFD
+    ldh  (_LCDC_REG + 0), a
+7$:
     pop  af
     reti
     __endasm;
