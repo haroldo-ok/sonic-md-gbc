@@ -4,8 +4,8 @@ Special stage block tiles from the original art, with the animation frames of `S
 
 Every block id the layout can hold ($00..$4E, `_inc/Special Stage Mappings & VRAM Pointers.asm`) is drawn from
 its own art (`PLC_SpecialStage`), mapping frame and palette line (`Pal_Special`), 24x24 px centred, then shrunk
-3:1 to one 8x8 tile (the port draws one 24 px block per 8 px tile): each 3x3 square takes its most common colour
-if at least 3 of its 9 pixels are drawn.
+3:2 to 16x16, i.e. 2x2 tiles in reading order (tile numbers below are the first of the four): of the source pixels
+under a target pixel the most common colour wins if at least 4/9 of the area is drawn.
 
 Animated, as `SS_AnimateBlocks` does:
   - walls ($01..$24): 16 rotated frames of `Map_SSWalls` (0..90 degrees), picked by (angle / 4) & 15. The four
@@ -114,25 +114,31 @@ def render(spec, index=False):
 
 
 def shrink_index(img):
-    out = np.zeros((8, 8), np.uint8)
-    for y in range(8):
-        for x in range(8):
+    img = img.repeat(2, 0).repeat(2, 1)
+    out = np.zeros((16, 16), np.uint8)
+    for y in range(16):
+        for x in range(16):
             sq = [int(v) for v in img[y * 3:y * 3 + 3, x * 3:x * 3 + 3].reshape(9) if v]
-            if len(sq) >= 3:
-                out[y, x] = max(set(sq), key=sq.count)
+            if len(sq) >= 4:
+                out[y, x] = max(sorted(set(sq)), key=sq.count)
     return out
 
 
 def shrink(img):
-    out = np.zeros((8, 8, 4), np.uint8)
-    for y in range(8):
-        for x in range(8):
+    img = img.repeat(2, 0).repeat(2, 1)
+    out = np.zeros((16, 16, 4), np.uint8)
+    for y in range(16):
+        for x in range(16):
             sq = img[y * 3:y * 3 + 3, x * 3:x * 3 + 3].reshape(9, 4)
             drawn = [tuple(c[:3]) for c in sq if c[3]]
-            if len(drawn) >= 3:
+            if len(drawn) >= 4:
                 vals, counts = np.unique(np.array(drawn), axis=0, return_counts=True)
                 out[y, x] = (*vals[counts.argmax()], 255)
     return out
+
+
+def quad(idx):
+    return b"".join(encode_2bpp_tile(idx[y:y + 8, x:x + 8]) for y in (0, 8) for x in (0, 8))
 
 
 def d2(a, b):
@@ -152,16 +158,16 @@ def main():
     wall_pals = [[SKY] + [PAL[k][v] for v in keep] for k in range(4)]
 
     def wall_tile(w):
-        idx = np.zeros((8, 8), np.uint8)
-        for y in range(8):
-            for x in range(8):
+        idx = np.zeros((16, 16), np.uint8)
+        for y in range(16):
+            for x in range(16):
                 v = int(w[y, x])
                 if v:
                     idx[y, x] = 1 + min(range(3), key=lambda j: d2(PAL[0][v], PAL[0][keep[j]]))
-        return encode_2bpp_tile(idx)
+        return quad(idx)
 
     # --- everything else: 3-colour sets packed into 3 palettes (or a wall palette when it fits) ---
-    imgs = {}                                         # key -> 8x8 RGBA
+    imgs = {}                                         # key -> 16x16 RGBA
     for i, sp in SPEC.items():
         imgs[("id", i)] = shrink(render(sp))
     for i, sp in ALT2.items():
@@ -170,7 +176,7 @@ def main():
         imgs[("ring", f)] = shrink(render(sp))
 
     def top3(t):
-        px = [tuple(int(v) for v in c[:3]) for c in t.reshape(64, 4) if c[3]]
+        px = [tuple(int(v) for v in c[:3]) for c in t.reshape(-1, 4) if c[3]]
         return sorted(set(px), key=lambda c: -px.count(c))[:3]
 
     def fit_err(cols, pal):
@@ -213,7 +219,7 @@ def main():
     pals = [[(110, 0, 0), (230, 30, 30), (255, 255, 255)], [(120, 70, 0), (255, 230, 0), (255, 255, 200)],
             [(60, 60, 110), (170, 170, 190), (255, 255, 255)]]
     # refine: each block to its best palette (walls' ones fixed), each free palette = 3-means of its blocks' pixels
-    pix = {key: [tuple(int(v) for v in c[:3]) for c in t.reshape(64, 4) if c[3]] for key, t in imgs.items()}
+    pix = {key: [tuple(int(v) for v in c[:3]) for c in t.reshape(-1, 4) if c[3]] for key, t in imgs.items()}
     for _ in range(12):
         groups = [[] for _ in range(3)]
         for key, px in pix.items():
@@ -238,12 +244,20 @@ def main():
             pals[g] = [tuple(int(round(v)) for v in c) for c in cen]
     full = wall_pals + [[SKY] + sorted(p, key=lambda c: sum(c)) for p in pals]
 
-    tiles = [bytes(16)]
+    tiles = [bytes(64)]
 
     def add(tb):
         if tb not in tiles:
             tiles.append(tb)
-        return tiles.index(tb)
+        return slot(tiles.index(tb))[0]
+
+    def slot(j):
+        """block -> (first tile, 8 if it is in VRAM bank 0): the HUD font has tiles 80..127 of bank 1"""
+        return (j * 4, 0) if j < 20 else (j * 4 + 48, 0) if j < 52 else ((j - 52) * 4, 8)
+
+    def key_of(best):
+        t = add(quad(best[2]))
+        return t, best[1] | slot(tiles.index(quad(best[2])))[1]
 
     wall_tiles = [add(wall_tile(w)) for w in wall_idx]
     enc = {}
@@ -254,26 +268,28 @@ def main():
         for pi, p in enumerate(full):
             if only is not None and pi != only:
                 continue
-            idx = np.zeros((8, 8), np.uint8)
+            idx = np.zeros((16, 16), np.uint8)
             err = 0
-            for y in range(8):
-                for x in range(8):
+            for y in range(16):
+                for x in range(16):
                     if t[y, x, 3]:
                         d = [d2(t[y, x, :3], c) for c in p[1:]]
                         idx[y, x] = 1 + int(np.argmin(d))
                         err += min(d)
             if best is None or err < best[0]:
                 best = (err, pi, idx)
-        enc[key] = (add(encode_2bpp_tile(best[2])), best[1])
+        enc[key] = key_of(best)
 
     for key in imgs:
         if key[0] == "id":
             encode(key)
-    for key in imgs:                                  # animation frames keep their block's palette
+    for key in imgs:                                  # the ring's frames keep its palette and bank
+        if key[0] == "ring":
+            encode(key, enc[("id", 0x3A)][1])
+            assert enc[key][1] == enc[("id", 0x3A)][1]
+    for key in imgs:
         if key[0] == "alt":
             encode(key)                               # its own palette (GOAL flashes red)
-        elif key[0] == "ring":
-            encode(key, enc[("id", 0x3A)][1])
 
     tile_of, pal_of = [0] * 0x4F, [0] * 0x4F
     for i in range(1, 0x25):
@@ -287,13 +303,14 @@ def main():
         return (c[0] >> 3) | ((c[1] >> 3) << 5) | ((c[2] >> 3) << 10)
 
     blob = b"".join(tiles)
+    assert len(tiles) <= 64, len(tiles)
     a = lambda name, vals: f"static const uint8_t {name}[{len(vals)}] = {{ " + ", ".join(str(v) for v in vals) + " };"
-    h = ["/* GENERATED by tools/ss_tiles.py - special stage blocks ($00..$4E) from the original art, 24 px -> 8 px,",
+    h = ["/* GENERATED by tools/ss_tiles.py - special stage blocks ($00..$4E) from the original art, 24 px -> 16 px,",
          "   with the `SS_AnimateBlocks` frames. */",
-         "#ifndef SS_TILES_H", "#define SS_TILES_H", f"#define SS_NTILES {len(tiles)}",
+         "#ifndef SS_TILES_H", "#define SS_TILES_H", f"#define SS_NTILES {len(tiles) * 4}",
          f"#define SS_NALT2 {len(alt_ids)}",
          f"static const uint8_t ss_tiles[{len(blob)}] = {{", "    " + ", ".join(f"0x{b:02X}" for b in blob), "};",
-         "/* block id -> BG tile (loaded at VRAM 0..) and palette (0..3 = the wall colours, Pal_Special lines 0..3) */",
+         "/* block id -> BG tile (first of 4), palette + 8 if the block is in VRAM bank 0, not 1; 0..3 = the wall colours, Pal_Special lines 0..3) */",
          a("ss_tile_of", tile_of), a("ss_pal_of", pal_of),
          "/* walls: tile per rotation frame (angle / 4) & 15; rings: 4 frames; 2-frame blocks: id, frame 1 tile + pal */",
          a("ss_wall_tiles", wall_tiles), a("ss_ring_tiles", ring_tiles),
@@ -308,11 +325,12 @@ def main():
         from PIL import Image
 
         def tile_rgb(ti, pi):
-            t, o = tiles[ti], np.zeros((8, 8, 3), np.uint8)
-            for y in range(8):
-                for x in range(8):
-                    v = ((t[2 * y] >> (7 - x)) & 1) | (((t[2 * y + 1] >> (7 - x)) & 1) << 1)
-                    o[y, x] = full[pi][v]
+            t, o = tiles[ti // 4 if pi < 8 and ti < 80 else (ti - 48) // 4 if pi < 8 else ti // 4 + 52], np.zeros((16, 16, 3), np.uint8)
+            for y in range(16):
+                for x in range(16):
+                    j = (y >> 3) * 32 + (x >> 3) * 16 + (y & 7) * 2
+                    v = ((t[j] >> (7 - (x & 7))) & 1) | (((t[j + 1] >> (7 - (x & 7))) & 1) << 1)
+                    o[y, x] = full[pi & 7][v]
             return o
         cells = [(render(("Special Walls.nem", "walls", f, 0)), tile_rgb(wall_tiles[f], 0)) for f in range(16)]
         cells += [(render(SPEC[i]), tile_rgb(tile_of[i], pal_of[i])) for i in sorted(SPEC)]
@@ -321,7 +339,7 @@ def main():
         sheet = np.zeros((2 * 26, len(cells) * 26, 3), np.uint8)
         for k, (big, small) in enumerate(cells):
             sheet[0:24, k * 26:k * 26 + 24] = np.where(big[:, :, 3:] > 0, big[:, :, :3], SKY)
-            sheet[26:50, k * 26:k * 26 + 24] = small.repeat(3, 0).repeat(3, 1)
+            sheet[26:42, k * 26:k * 26 + 16] = small
         Image.fromarray(sheet).resize((sheet.shape[1] * 2, sheet.shape[0] * 2), 0).save(sys.argv[1])
 
 

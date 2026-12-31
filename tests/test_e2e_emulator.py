@@ -2415,9 +2415,103 @@ def test_credits_pages_and_demos() -> None:
             if mode == 11:
                 break
         acts = [a for md, a in log if md == 3]
-        assert acts == [0, 4, 8, 11, 14, 15, 16, 0], log
+        assert acts == [0, 0, 11, 4, 14, 15, 16, 8], log          # the order of the song's themes
         assert sum(md == 9 for md, _ in log) == 9 and log[-1][0] == 11, log
         assert min(moved) > 60, moved
     finally:
         g.close()
 
+
+def _tap(g, key, n=4, rest=6):
+    g.tick(n, key)
+    g.tick(rest)
+
+
+def test_sbz2_ends_in_eggmans_trap() -> None:
+    """Signpost, tally, then the act goes on: Eggman jumps on the switch, the floor falls and Sonic drops into SBZ3."""
+    g = _gt(16)
+    m, S = g.pb.memory, g.syms
+    try:
+        while g.x < 0x1E40:
+            m[g.GS + 28] = 120
+            m[S["_g_objctl"]] = 0
+            g.place(min(g.x + 12, 0x1E40), max(g.y - 12, 0x560) if g.y > 0x560 else min(g.y + 12, 0x560))
+            g.tick(1)
+        g.tick(60)
+        seen, acts = set(), []
+        for _ in range(5000):
+            g.tick(1, "right")
+            for k in range(24):
+                o = g.obj(k)
+                if o["active"] and o["id"] == 0x82:
+                    seen.add(o["state"])
+            a = m[S["_g_cur_act"]]
+            if not acts or acts[-1] != a:
+                acts.append(a)
+            if a == 17:
+                break
+        assert acts == [16, 17] and {1, 2, 3} <= seen, (acts, seen, g.x, g.y)
+        g.tick(200)
+        assert m[g.GS + 34] == 0 and m[S["_g_cur_act"]] == 17
+    finally:
+        g.close()
+
+
+def test_sbz3_leads_to_final_zone() -> None:
+    g = _gt(17)
+    m, S = g.pb.memory, g.syms
+    try:
+        for _ in range(900):
+            m[g.GS + 28] = 120
+            m[S["_g_objctl"]] = 0
+            g.place(min(g.x + 12, 0xF00), max(g.y - 12, 8))
+            g.tick(1)
+            if m[S["_g_cur_act"]] == 18:
+                break
+        assert m[S["_g_cur_act"]] == 18, (g.x, g.y)
+    finally:
+        g.close()
+
+
+def test_debug_mode_places_the_zones_items() -> None:
+    g = _gt(3)
+    m, S = g.pb.memory, g.syms
+    try:
+        m[S["_g_debug_unlocked"]] = 1
+        _tap(g, "select")
+        assert m[S["_g_debug_active"]] == 1
+        g.tick(60, "up")
+        y = g.y
+        _tap(g, "b")
+        _tap(g, "a")                                              # item 1: a monitor
+        mon = [o for o in map(g.obj, range(24)) if o["active"] and o["id"] == 0x26 and o["y"] == y]
+        assert len(mon) == 1, "one monitor stays, the preview is gone"
+        _tap(g, "select")
+        assert m[S["_g_debug_active"]] == 0 and m[g.GS + 34] == 0
+    finally:
+        g.close()
+
+
+def test_special_stage_blocks_are_16px() -> None:
+    """The maze is drawn from 2x2 tile blocks and scrolls by the pixel; the HUD keeps its tiles."""
+    g = _gt(0)
+    m, S = g.pb.memory, g.syms
+    try:
+        m[S["_g_next_mode"]], m[S["_g_mode_init_done"]] = 5, 0
+        g.tick(200)
+        scx, blocks, bad = set(), 0, 0
+        f0 = g.r16(S["_g_frame_counter"])
+        for _ in range(30):
+            g.tick(8, "right")
+            scx.add(m[0xFF43])
+            for r in range(0, 16, 2):
+                off = 0xB400 + (r * 32)
+                for c in range(0, 22, 2):
+                    q = [m[off + c], m[off + c + 1], m[off + c + 32], m[off + c + 33]]
+                    b = min(q)
+                    blocks += b > 3
+                    bad += sorted(q) != [b, b + 1, b + 2, b + 3] or b & 3 != 0
+        assert blocks > 200 and bad == 0 and len(scx) > 5 and max(scx) < 16
+        assert (g.r16(S["_g_frame_counter"]) - f0) / 240 > 0.8
+    finally:
+        g.close()

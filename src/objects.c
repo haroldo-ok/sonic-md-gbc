@@ -612,7 +612,7 @@ static uint8_t badnik_sprite_and_pal(uint8_t id, uint8_t *out_pal) {
     }
     if (v == 1 || v == 7) { /* LZ / SBZ Act 3 */
         if (id == 0x2D) { *out_pal = 4; return ZSPR_ENEMY1; } /* Burrobot */
-        if (id == 0x2C) { *out_pal = 3; return ZSPR_ENEMY2; } /* Jaws */
+        if (id == 0x2C) { *out_pal = 1; return ZSPR_ENEMY2; } /* Jaws (palette 3 is the waterfalls') */
         if (id == 0x60) { *out_pal = 5; return ZSPR_ENEMY3; } /* Orbinaut */
         if (id == 0x62) { *out_pal = 5; return ZSPR_ENEMY4; } /* Gargoyle */
         *out_pal = 7; return ZSPR_ENEMY5;
@@ -1167,6 +1167,8 @@ static uint8_t obj_prefilter(ActiveObj *o) __naked {
     jr   z, 720$
     cp   a, #0x7C
     jr   z, 720$
+    cp   a, #0x82               ; SBZ2's trap; $8F: a teleporter carrying Sonic (src/sbz_zone.c)
+    jr   nc, 720$
     pop  hl
     xor  a, a
     ld   (hl), a
@@ -1209,6 +1211,10 @@ static uint8_t obj_prefilter(ActiveObj *o) __naked {
     jr   z, 731$
     cp   a, #0x7A
     jr   z, 731$
+    cp   a, #0x63               ; LZ conveyor: one object moves platforms all round its loop
+    jr   z, 731$
+    cp   a, #0x82
+    jr   nc, 731$
     cp   a, #0x71
     jr   z, 731$
     cp   a, #0x85
@@ -1420,7 +1426,7 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
             if (o->x >= g_dyn_right_bound && g_cam_x >= g_dyn_right_bound - 16) {
                 g_dyn_left_bound = g_dyn_right_bound;
             }
-            if (!o->state && g_sonic.x >= o->x) {
+            if (!o->state && g_sonic.x >= o->x && !g_sbz2_out) {
                 o->state = 1;
                 o->timer = 180;                 /* `Sign_Spin`: 3 turns of 60 frames, controls still free */
                 if (!g_signpost_passed) g_signpost_passed = 1;
@@ -1446,7 +1452,7 @@ static uint8_t step_one_active_obj(ActiveObj *o, uint8_t sonic_spinning) {
                 if (g_signpost_passed == 3 || g_sonic.x >= g_dyn_right_bound + 296) g_act_clear_done = 1;
                 else if (g_sonic.on_ground) g_signpost_passed = 2;
             } else {
-                sp_frame = 0; /* Dr. Eggman 24x16 oval sign before Sonic passes! */
+                sp_frame = g_sbz2_out ? 4 : 0;       /* Eggman until Sonic passes */
             }
 
             /* Render full half-scale `24x24` Goal Post (`24x16` sign plate + `8x8` steel pole at `sy + 8`) */

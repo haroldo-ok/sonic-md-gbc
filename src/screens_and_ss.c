@@ -168,13 +168,14 @@ static uint8_t ss_is_solid(uint8_t c) {
 #include "ss_tiles.h"
 /* The renderer's block id -> tile / attribute tables change with `SS_AnimateBlocks`, so they live in RAM. WRAM is
    full: they borrow the level's object table, unused in the special stage (the next act re-creates it). */
-#define s_ss_tile_lut ((uint8_t *)(void *)g_objs)
-#define s_ss_pal_lut (s_ss_tile_lut + 0x50)
+#define s_ss_tile_lut ((uint8_t *)0xBA00U)       /* in the level's collision tables (cart RAM), page aligned */
+#define s_ss_pal_lut ((uint8_t *)0xBB00U)
+#define SSA_RAM ((uint8_t *)(void *)g_objs)
 
 /* `SS_AnimateBlocks` timers / frames: rings (8 frames, 4), 2-frame blocks (8, 2), glass (5, 4), wall blink (8, 8) */
-#define s_ssa_time (s_ss_tile_lut + 0xA0)          /* also in the borrowed object table */
-#define s_ssa_frame (s_ss_tile_lut + 0xA4)
-#define s_ssa_wall (s_ss_tile_lut[0xA8])
+#define s_ssa_time (SSA_RAM + 0xA0)
+#define s_ssa_frame (SSA_RAM + 0xA4)
+#define s_ssa_wall (SSA_RAM[0xA8])
 static const uint8_t s_ssa_delay[4] = { 7, 7, 4, 7 };
 static const uint8_t s_ssa_mask[4] = { 3, 1, 3, 7 };
 /* `Map_SS_Glass` frames 0..3 = none, X, XY, Y flip: the CGB attribute flip bits */
@@ -206,7 +207,11 @@ static void ss_animate_blocks(void) {
                 s_ss_pal_lut[id] = f ? ss_alt_pals[i] : ss_pal_of[id];
             }
         } else if (k == 2) {
-            for (i = 0x2D; i <= 0x30U; i++) s_ss_pal_lut[i] = (uint8_t)(ss_pal_of[i] | s_ssa_glass_flip[f]);
+            for (i = 0x2D; i <= 0x30U; i++) {
+                /* a flipped block also swaps its tiles: bit 0 = left / right, bit 1 = top / bottom */
+                s_ss_pal_lut[i] = (uint8_t)(ss_pal_of[i] | s_ssa_glass_flip[f]);
+                s_ss_tile_lut[i] = (uint8_t)(ss_tile_of[i] ^ (s_ssa_glass_flip[f] >> 5));
+            }
         } else {
             uint8_t c, j, id = 2;
             for (c = 0; c < 4; c++, id++) {           /* wall 0 of each colour never blinks */
@@ -218,56 +223,94 @@ static void ss_animate_blocks(void) {
 }
 
 extern const uint8_t *g_ss_dma_ptr;
-static uint8_t s_ss_dma_raw[1040];
+extern uint8_t g_ss_scx, g_ss_scy;               /* set together with the map DMA */
+uint8_t s_ss_k[2];
+/* One 24 px block of the layout is a 16x16 cell here (2x2 tiles), 11 x 9 cells cover the 160x128 view at any scroll.
+   The buffer borrows the level's collision tables (cart RAM), which the next act loads again. */
+#define SS_COLS 11
+#define SS_ROWS 9
+#define SS_BUF ((uint8_t *)0xB400U)              /* 18 rows of 32 tile numbers, then 18 of attributes */
+#define SS_LINE ((uint8_t *)0xB900U)             /* one row of cells: tiles +0, attributes +16 */
 
-static uint8_t s_ss_field = 0;
+/* n source bytes -> pairs: s ^ k, s ^ k ^ 1 (tiles) or twice s ^ k (attributes, k2 = 0).  DE = dst, BC = src */
+static void ss_pairs(uint8_t *dst, const uint8_t *src, uint8_t k, uint8_t k2) __naked {
+    (void)dst; (void)src; (void)k; (void)k2;
+    __asm
+    ldhl sp, #2
+    ld   a, (hl+)
+    ld   (_s_ss_k), a
+    ld   a, (hl)
+    ld   (_s_ss_k + 1), a
+    ld   h, b
+    ld   l, c
+    ld   a, (_s_ss_k)
+    ld   b, a
+    ld   a, (_s_ss_k + 1)
+    ld   c, a
+    .rept 11
+    ld   a, (hl+)
+    xor  a, b
+    ld   (de), a
+    inc  e
+    xor  a, c
+    ld   (de), a
+    inc  e
+    .endm
+    pop  hl
+    pop  af
+    jp   (hl)
+    __endasm;
+}
 
-static void ss_render_rotating_viewport_field(uint8_t par) {
+/* One row of cells: the layout (64 x 64) sampled from (u, v), 8.8, by s_ss_step = { cos, -sin }, through the
+   tile and palette tables.  DE = u, BC = v */
+#define SS_CELL(i) \
+    __asm__("ld a, b\nrrca\nrrca\nld l, a\nand a, #0x0F\nld h, a\nld a, d\nxor a, l\nand a, #0x3F\nxor a, l\n" \
+            "add a, #<(_s_ss_ram)\nld l, a\nld a, h\nadc a, #>(_s_ss_ram)\nld h, a\n" \
+            "ld l, (hl)\nld h, #0xBA\nld a, (hl)\nld (#0xB900 + " #i "), a\ninc h\nld a, (hl)\nld (#0xB910 + " #i "), a\n" \
+            "ld hl, #_s_ss_step\nld a, (hl+)\nadd a, e\nld e, a\nld a, (hl+)\nadc a, d\nld d, a\n" \
+            "ld a, (hl+)\nadd a, c\nld c, a\nld a, (hl)\nadc a, b\nld b, a\n")
+int16_t s_ss_step[2];
+static void ss_row(uint16_t u, uint16_t v) __naked {
+    (void)u; (void)v;
+    SS_CELL(0); SS_CELL(1); SS_CELL(2); SS_CELL(3); SS_CELL(4); SS_CELL(5);
+    SS_CELL(6); SS_CELL(7); SS_CELL(8); SS_CELL(9); SS_CELL(10);
+    __asm__("ret");
+}
+
+/* Draws the maze turned around Sonic at the screen centre (80, 64). The grid of cells hangs on the block under Sonic,
+   which is placed to the pixel with the scroll registers: moving is smooth, only turning steps from cell to cell. */
+static void ss_render_rotating_viewport(void) {
     uint8_t rot_b = (uint8_t)((g_ss_rot_angle >> 8) & 0xFCU);       /* `andi.b #$FC` as SS_ShowLayout */
     int16_t cos_a = hw_cos(rot_b);
     int16_t sin_a = hw_sin(rot_b);
-    uint16_t step_ru = (uint16_t)(sin_a << 2);
-    uint16_t step_rv = (uint16_t)(cos_a << 2);
-    /* tile (tx, ty) samples the layout at Sonic + R(-angle) * (tx - 9.5, ty - 7.5) cells: the maze turns
-       around Sonic at the screen centre (80, 64), one 24 px block per 8 px tile */
-    uint16_t row_u = (uint16_t)(s_ss_px - (cos_a << 3) - (cos_a << 1) - (sin_a << 3) + ((cos_a + sin_a) >> 1) + sin_a * par);
-    uint16_t row_v = (uint16_t)(s_ss_py + (sin_a << 3) + (sin_a << 1) - (cos_a << 3) + ((cos_a - sin_a) >> 1) + cos_a * par);
-    uint8_t *base_t = (uint8_t *)(((uint16_t)s_ss_dma_raw + 15U) & 0xFFF0U);
-    uint8_t *pt = base_t + ((uint16_t)par << 5);
-    uint8_t *pa = pt + 512U;
-    uint8_t rx, ry;
+    int16_t du = (int16_t)(128 - (uint8_t)s_ss_px) >> 1, dv = (int16_t)(128 - (uint8_t)s_ss_py) >> 1;
+    /* top left corner of Sonic's block on the screen */
+    uint8_t x = (uint8_t)(72 + ((cos_a * du - sin_a * dv) >> 11));
+    uint8_t y = (uint8_t)(56 + ((sin_a * du + cos_a * dv) >> 11));
+    uint8_t cx = (uint8_t)(x + 15U) >> 4, cy = (uint8_t)(y + 15U) >> 4;     /* cells to the left / above */
+    uint16_t row_u = (uint16_t)((s_ss_px & 0xFF00) + 128 - cos_a * cx - sin_a * cy);
+    uint16_t row_v = (uint16_t)((s_ss_py & 0xFF00) + 128 + sin_a * cx - cos_a * cy);
+    uint8_t *pt = SS_BUF;
+    uint8_t ry;
 
-    for (ry = 4; ry != 0; ry--) {
-        uint16_t u = row_u;
-        uint16_t v = row_v;
-        uint8_t *t = pt;
-        uint8_t *a = pa;
-        for (rx = 5; rx != 0; rx--) {
-            uint8_t c;
-            c = s_ss_ram[(((uint16_t)(v >> 2)) & 0x0FC0U) | ((uint8_t)(u >> 8) & 63U)];
-            *t++ = s_ss_tile_lut[c]; *a++ = s_ss_pal_lut[c];
-            u += (uint16_t)cos_a; v -= (uint16_t)sin_a;
-            c = s_ss_ram[(((uint16_t)(v >> 2)) & 0x0FC0U) | ((uint8_t)(u >> 8) & 63U)];
-            *t++ = s_ss_tile_lut[c]; *a++ = s_ss_pal_lut[c];
-            u += (uint16_t)cos_a; v -= (uint16_t)sin_a;
-            c = s_ss_ram[(((uint16_t)(v >> 2)) & 0x0FC0U) | ((uint8_t)(u >> 8) & 63U)];
-            *t++ = s_ss_tile_lut[c]; *a++ = s_ss_pal_lut[c];
-            u += (uint16_t)cos_a; v -= (uint16_t)sin_a;
-            c = s_ss_ram[(((uint16_t)(v >> 2)) & 0x0FC0U) | ((uint8_t)(u >> 8) & 63U)];
-            *t++ = s_ss_tile_lut[c]; *a++ = s_ss_pal_lut[c];
-            u += (uint16_t)cos_a; v -= (uint16_t)sin_a;
-        }
-        pt += 128;
-        pa += 128;
-        row_u += step_ru;
-        row_v += step_rv;
+    s_ss_step[0] = cos_a;
+    s_ss_step[1] = -sin_a;
+    g_ss_scx = (uint8_t)((cx << 4) - x);
+    g_ss_scy = (uint8_t)((cy << 4) - y);
+    for (ry = SS_ROWS; ry != 0; ry--) {
+        ss_row(row_u, row_v);
+        ss_pairs(pt, SS_LINE, 0, 1);
+        ss_pairs(pt + 32, SS_LINE, 2, 1);
+        ss_pairs(pt + 576, SS_LINE + 16, 8, 0);             /* the blocks' tiles are in VRAM bank 1 */
+        ss_pairs(pt + 608, SS_LINE + 16, 8, 0);
+        pt += 64;
+        row_u += (uint16_t)sin_a;
+        row_v += (uint16_t)cos_a;
     }
-    g_ss_dma_ptr = base_t;
-}
-
-static void ss_render_rotating_viewport(void) {
-    s_ss_field = (s_ss_field + 1U) & 3U;
-    ss_render_rotating_viewport_field(s_ss_field);
+    /* 17 tile rows are enough once the scroll is below 8: 68 DMA blocks still fit in VBlank after a long music tick */
+    g_ss_dma_ptr = SS_BUF + ((g_ss_scy & 8U) << 2);
+    g_ss_scy &= 7U;
 }
 
 /* ============================================================================================
@@ -662,8 +705,13 @@ void screens_init_mode(uint8_t mode) BANKED {
         ss = g_cur_ss;
         g_cur_ss = (uint8_t)((ss + 1U) % 6U);
         hw_load_special_stage_vram(ss, &sx, &sy);
+        VBK_REG = 1;
+        set_bkg_data(0, 80, ss_tiles);             /* the blocks, drawn from the original art, around the HUD font */
+        set_bkg_data(128, 128, ss_tiles + 80 * 16);
         VBK_REG = 0;
-        set_bkg_data(0, SS_NTILES, ss_tiles);      /* the blocks, drawn from the original art */
+        set_bkg_data(0, SS_NTILES - 208, ss_tiles + 208 * 16);
+        memset(SS_BUF, 0, 576);
+        memset(SS_BUF + 576, 8, 576);
         set_bkg_palette(0, 7, ss_pals);
         memcpy(s_ss_tile_lut, ss_tile_of, 0x4F);
         memcpy(s_ss_pal_lut, ss_pal_of, 0x4F);
@@ -690,10 +738,7 @@ void screens_init_mode(uint8_t mode) BANKED {
         hw_play_bgm(BGM_SS);
         ss_sonic_step();
         ss_animate_blocks();
-        ss_render_rotating_viewport_field(0);
-        ss_render_rotating_viewport_field(1);
-        ss_render_rotating_viewport_field(2);
-        ss_render_rotating_viewport_field(3);
+        ss_render_rotating_viewport();
     } else if (mode == GM_SS_RESULTS) {
         g_ring_bonus = g_rings * 100U;
         hw_play_bgm(BGM_ACTCLEAR);
@@ -914,17 +959,20 @@ void screens_update_mode(uint8_t mode) BANKED {
         /* Paused: no object runs (badniks, platforms, boss, lost rings all freeze, as `PauseGame` stops every
            object) and the sprite table keeps the last frame's picture. */
         if (!g_paused) {
+            if (g_debug_active) debug_objects(0);
             objects_update_and_draw();
+            if (g_debug_active) debug_objects(1);
             hw_clear_remaining_oam();
         }
 
         if (g_debug_active) {
             char dbg_row[21];
-            memcpy(dbg_row, "DBG X0000 Y0000 ITM0", 20);
+            memcpy(dbg_row, "X0000 Y0000 ITEM 00 ", 20);
             dbg_row[20] = '\0';
-            write_hex16(&dbg_row[5], (uint16_t)g_sonic.x);
-            write_hex16(&dbg_row[11], (uint16_t)g_sonic.y);
-            dbg_row[19] = (char)('0' + (g_debug_item & 7));
+            write_hex16(&dbg_row[1], (uint16_t)g_sonic.x);
+            write_hex16(&dbg_row[7], (uint16_t)g_sonic.y);
+            dbg_row[17] = (char)('0' + g_debug_item / 10U);
+            dbg_row[18] = (char)('0' + g_debug_item % 10U);
             hw_print_win(0, 0, dbg_row);
         } else if (g_hud_dirty && !g_paused) {
             g_hud_dirty = 0;
@@ -966,6 +1014,13 @@ void screens_update_mode(uint8_t mode) BANKED {
             if (g_signpost_passed == 3) {                    /* `Got_ChkSS` (`f_bigring`): special stage first; its */
                 hw_play_sfx(SFX_ENTERSPEC);                  /* results screen moves on to the next act */
                 g_next_mode = GM_SPECIAL_STAGE;
+            } else if (g_cur_act == 16) {                    /* `Got_SBZ2_MoveOut`: the act goes on to Eggman's trap */
+                g_sbz2_out = 1;
+                g_checkpoint_active = 1;
+                g_checkpoint_act = 16;
+                g_checkpoint_x = g_sonic.x;
+                g_checkpoint_y = g_sonic.y;
+                g_next_mode = GM_LEVEL;
             } else if (g_cur_act < 18) {
                 g_cur_act++;
                 g_next_mode = GM_LEVEL;
@@ -1089,7 +1144,7 @@ void screens_update_mode(uint8_t mode) BANKED {
 
     if (mode == GM_CREDITS) {
         if (g_joy_pressed & J_START) g_next_mode = GM_TRY_AGAIN;
-        else if (cred_step(s_mode_timer++)) {
+        else if (cred_step(s_mode_timer++, s_cred_idx)) {
             if (s_cred_idx >= 8) g_next_mode = GM_TRY_AGAIN;
             else {
                 cred_demo(s_cred_idx++);

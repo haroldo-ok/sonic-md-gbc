@@ -72,11 +72,10 @@ static void zp_button(ActiveObj *o, const PropCell *c0, const PropCell *c1, uint
         }
     }
     if (pressed) {
-        if (!(g_button_state & bit)) hw_play_sfx(SFX_SWITCH);
-        g_button_state |= bit;
-    } else {
-        g_button_state &= (uint8_t)~bit;
-    }
+        if (!((o->subtype & 8U ? g_button_hi : g_button_state) & bit)) hw_play_sfx(SFX_SWITCH);
+        if (o->subtype & 8U) g_button_hi |= bit; else g_button_state |= bit;
+    } else if (o->subtype & 8U) g_button_hi &= (uint8_t)~bit;
+    else g_button_state &= (uint8_t)~bit;
     pr_cells(ZP_SX(o), ZP_SY(o), pressed ? c1 : c0, n, 0);
 }
 

@@ -288,6 +288,8 @@ void boss_check_and_update(uint8_t sonic_spinning) BANKED {
         arena_x = (int16_t)g_ram_act.right_bound + 48;
         if (g_cur_act == 18) {
             if (g_cam_x < 0x2450 - 0x150) return;          /* `DLE_FZ_Boss`: the boss loads at screen x $2300 */
+        } else if (g_cur_act == 11) {                      /* `DLE_LZ3`: at the foot of the shaft */
+            if (g_cam_x < 0x1DE0 - 0x140 || g_cam_y >= 0x600) return;
         } else if (g_sonic.x < arena_x) {
             return;
         }
@@ -383,6 +385,7 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
      * ======================================================================================== */
     if (id == 0x3D) {
         uint8_t ph = (uint8_t)(g_frame_counter << 1);
+        if (g_cur_act == 11) return lz_boss_step(o);         /* src/lz_zone.c */
         if (o->timer > 0) o->timer--;
 
         /* --- FINAL ZONE (`85,84,86 Boss - FZ Main, Cylinders, and Plasma Balls.asm`): src/fz_boss.c --- */
@@ -407,15 +410,6 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
                 o->y += 5;                         /* from the $4DA hover height down to the blocks ($572) */
             } else if (o->y > o->base_y) {
                 o->y -= 3;
-            }
-        } else if (g_cur_act == 11) {
-            /* LZ3 (`Obj77`): Weave vertically and fire darting energy charges! */
-            /* half the old rate: a full weave every 256 frames (it crossed +-64 px in 128) */
-            o->x = o->base_x + (hw_cos((uint8_t)g_frame_counter) >> 2);
-            o->y = o->base_y + (hw_sin((uint8_t)g_frame_counter) >> 3);
-            if ((g_frame_counter & 63) == 0) {
-                spawn_enemy_projectile(o->x - 12, o->y + 8, -0x240, 0x80, PROJ_ENERGY);
-                hw_play_sfx(SFX_FIREBALL);
             }
         } else {
             /* GHZ3 / MZ3 / SLZ3: patrol the arena at the original height and speed (src/eggman.c) */
@@ -474,7 +468,7 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
 
         if (!(o->timer > 0 && (g_frame_counter & 1))) {
             /* faces the way it moves (patrol), or Sonic (SYZ / LZ); blinks while hit */
-            uint8_t boss_flip = (g_cur_act == 8 || g_cur_act == 11) ? (g_sonic.x > o->x) :
+            uint8_t boss_flip = (g_cur_act == 8) ? (g_sonic.x > o->x) :
                                 (g_cur_act == 5) ? (uint8_t)(o->subtype >> 7) : (o->vx > 0);
             eggman_draw(sx, sy, boss_flip);
         }
@@ -632,16 +626,8 @@ uint8_t gimmick_handle_object(ActiveObj *o, int16_t sx, int16_t sy, uint8_t soni
         hw_put_sprite16(sx, sy, ZSPR_PROP, 0x08 | 5);
         return 1;
     }
-    if (id >= 0x82 && id <= 0x86) {
-        /* In Scrap Brain Act 2 (`g_cur_act == 16`), `0x82/0x83` runs the Eggman Collapsing Floor drop into SBZ3!
-           In Final Zone (`g_cur_act == 18`), `0x84..0x86` layout markers defer to our live `0x3D` FZ Boss controller! */
-        if (g_cur_act == 16 && (id == 0x82 || id == 0x83)) {
-            hw_put_sprite16(sx, sy, ZSPR_BOSS, 0x08 | 5);
-            if (bg_overlap(g_sonic.x, g_sonic.y, 48, 48, o->x, o->y, 48, 48)) {
-                hw_play_sfx(SFX_COLLAPSE);
-                hw_load_act(17);
-            }
-        }
+    if (id >= 0x82) {                          /* SBZ2's trap, a teleporter under way; FZ's $84-$86 belong to its $3D */
+        zone_extra_object(o);
         return 1;
     }
 

@@ -83,6 +83,10 @@ void *safe_set_bytes(void *dst, uint8_t val, uint16_t n);
 #define SFX_COLLAPSE     0xB9
 #define SFX_BREAK        0xC1   /* sfx_BreakItem: badnik / monitor puff (`27 Explosions.asm`) */
 #define SFX_ROLL         0xBE
+#define SFX_RUMBLING     0xB7
+#define SFX_DOOR         0xBB
+#define SFX_TELEPORT     0xBC
+#define SFX_WATERFALL    0xD0
 #define SFX_SPIKESMOVE   0xB6
 #define SFX_CONTINUE     0xBF
 #define SFX_SSGLASS      0xBA
@@ -268,6 +272,11 @@ extern volatile uint8_t g_debug_unlocked;
 extern volatile uint8_t g_debug_active;
 extern uint8_t g_debug_item;
 extern uint8_t g_button_state;
+extern uint8_t g_button_hi;       /* switches 8-15 */
+extern uint8_t g_objctl;          /* bit 7: an object moves Sonic (`f_playerctrl`); low bits: forced animation, 0 = none */
+extern uint8_t g_wrap;            /* the act wraps vertically (LZ3, SBZ2) */
+extern uint8_t g_stick;           /* `sticktoconvex` */
+extern uint8_t g_sbz2_out;        /* SBZ2 after the act-clear card: Eggman's trap */
 extern volatile uint16_t g_pal_cycles;
 extern volatile uint16_t g_anim_tile_uploads;
 extern volatile uint16_t g_dac_drum_packets;
@@ -416,8 +425,24 @@ uint8_t fz_boss_step(ActiveObj *o) BANKED;   /* src/fz_boss.c (bank 50) */
 void fz_boss_load(void) BANKED;
 uint8_t monitor_step(ActiveObj *o, int16_t sx, int16_t sy, uint8_t spinning) BANKED;    /* src/monitor.c (bank 120) */
 uint8_t ring_sprite_step(ActiveObj *o) BANKED;
+void zone_extra_init(void) BANKED;                  /* src/lz_zone.c (bank 79) */
+uint8_t zone_extra_step(uint8_t pad) BANKED;
+int16_t zone_wrap(int16_t old_cy) BANKED;
+uint8_t zone_extra_object(ActiveObj *o) BANKED;
+uint8_t lz_boss_step(ActiveObj *o) BANKED;           /* src/lz_boss.c (bank 120) */
+void lz_bubbles(ActiveObj *o) BANKED;
+void lz_conveyor(ActiveObj *o) BANKED;
+void debug_toggle(void) BANKED;                    /* src/debug_mode.c (bank 67) */
+void debug_step(uint8_t pad, uint8_t pressed) BANKED;
+void debug_objects(uint8_t after) BANKED;
+void sbz_zone_init(void) BANKED;                    /* src/sbz_zone.c (bank 78) */
+void sbz2_events(void) BANKED;
+uint8_t sbz_zone_object(ActiveObj *o) BANKED;
+void hw_set_chunk(uint8_t cx, uint8_t cy, uint8_t id);
+void hw_load_boss_sprites(void);
+void hw_force_scan(void);
 void cred_page(uint8_t n) BANKED;                   /* src/credits.c (bank 78) */
-uint8_t cred_step(uint16_t t) BANKED;
+uint8_t cred_step(uint16_t t, uint8_t n) BANKED;
 void cred_demo(uint8_t n) BANKED;
 uint8_t demo_input(uint8_t *pressed) BANKED;
 void ending_init(void) BANKED;                      /* src/ending.c (bank 62) */

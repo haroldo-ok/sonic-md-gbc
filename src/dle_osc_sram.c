@@ -278,12 +278,10 @@ void dle_update_act_boundaries(void) BANKED {
         }
     }
 
-    /* 3. `DLE_LZ3` & `DLE_SBZ3`: Dynamic Water Level Rise + SBZ3 Top-of-Shaft Transition to Final Zone! */
-    if (g_cur_act == 11 && g_sonic.x > 0x1CA0 && g_water_y > 0x0200) {
-        g_water_y -= 1;
-    } else if (g_cur_act == 17 && g_sonic.x >= 0x2080 && g_sonic.y < 0x0180) {
+    /* 3. `DLE_SBZ3`: the top of the act leads to the Final Zone (water: src/lz_zone.c) */
+    if (g_cur_act == 17 && g_cam_x >= 0x0D00 && g_sonic.y < 0x18) {          /* out through the opening at the top */
         g_checkpoint_active = 0;
-        g_cur_act = 18; /* Authentic `DLE_SBZ3`: Direct seamless entry into Final Zone! */
+        g_cur_act = 18; /* `DLE_SBZ3` */
         g_mode_init_done = 0;
         g_next_mode = GM_LEVEL;
         return;

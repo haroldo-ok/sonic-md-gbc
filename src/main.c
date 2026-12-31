@@ -129,6 +129,7 @@ uint8_t g_cheats = 0;
 volatile uint8_t g_debug_active = 0;
 uint8_t g_debug_item = 0;
 uint8_t g_button_state = 0;
+uint8_t g_button_hi, g_objctl, g_wrap, g_stick, g_sbz2_out;
 volatile uint16_t g_pal_cycles = 0;
 volatile uint16_t g_anim_tile_uploads = 0;
 volatile uint16_t g_dac_drum_packets = 0;
@@ -270,6 +271,7 @@ static void jump_tick(void) {
 
 void hw_play_sfx(uint8_t sfx_id) {
     uint8_t prev;
+    if (g_demo_mode >= 2) return;              /* only the music plays during the credits */
     if (sfx_id == SFX_JUMP) {                  /* see `jump_tick`; PSG1 on the MD, plays over other SFX */
         s_jump_t = 0;
         return;
@@ -1099,6 +1101,7 @@ static uint8_t s_cur_sonic_base = 0;
 
 uint8_t hw_get_raw_chunk_id(int16_t world_x, int16_t world_y) {
     uint8_t cx, cy;
+    if (g_wrap) world_y &= 0x7FF;
     if (world_x < 0 || world_y < 0) return 0;
     cx = (uint8_t)((uint16_t)world_x >> 8);
     cy = (uint8_t)((uint16_t)world_y >> 8);
@@ -1112,6 +1115,7 @@ uint16_t hw_get_chunk_word(int16_t world_x, int16_t world_y, uint8_t loop_alt) {
     const uint8_t *cptr;
     uint16_t bw;
 
+    if (g_wrap) world_y &= 0x7FF;
     if (world_x < 0 || world_y < 0) return 0;
     cx = (uint8_t)((uint16_t)world_x >> 8);
     cy = (uint8_t)((uint16_t)world_y >> 8);
@@ -1329,6 +1333,7 @@ static void enqueue_world_span(int16_t wx0, int16_t wy0, uint8_t is_col) {
         uint16_t *dst = bw_buf;
         uint8_t left = n;
         int16_t wx = wx0, wy = wy0;
+        if (g_wrap) wy &= 127;
         while (left) {
             int16_t mv = is_col ? wy : wx;   /* coordinate that advances along the span */
             int16_t fx = is_col ? wx : wy;   /* coordinate fixed for the whole span */
@@ -1342,6 +1347,7 @@ static void enqueue_world_span(int16_t wx0, int16_t wy0, uint8_t is_col) {
                 if (fx >= 0) {
                     uint8_t cx = (uint8_t)((uint16_t)wx >> 4);
                     uint8_t cy = (uint8_t)((uint16_t)wy >> 4);
+                    if (g_wrap) cy &= 7;
                     if (cx < g_ram_act.fg_w && cy < g_ram_act.fg_h) {
                         uint8_t cid = s_fg_rows[cy][cx] & 0x7FU;
                         if (cid > 0U && cid <= g_ram_vset.num_chunks) {
@@ -1537,7 +1543,7 @@ void hw_load_act(uint8_t act_idx) {
     g_act_clear_done = 0;
     g_boss_active = 0;
     g_boss_defeated = 0;
-    g_water_y = (act_idx >= 9 && act_idx <= 11) ? g_ram_act.water_y : 0x7FFF;
+    g_water_y = g_ram_act.water_y;
     hw_set_underwater_palette(0xFF);
     s_loaded_sonic_frame = 0xFF;
     s_scache_frame[0] = 0xFF;
@@ -1546,6 +1552,7 @@ void hw_load_act(uint8_t act_idx) {
     g_debug_active = 0;
     g_button_state = 0;
     dle_init_for_act();
+    zone_extra_init();
     osc_reset();
     physics_init_sonic(sx, sy);
     objects_reset_for_act();
@@ -1559,7 +1566,7 @@ void hw_load_act(uint8_t act_idx) {
     set_sprite_palette(0, 8, g_default_obj_pals);
     if (g_ram_act.vset_idx == 0) set_sprite_palette(6, 2, g_ghz_obj_pal67);   /* GHZ: dirt/wood + grass for bridge, ledge, platforms */
     else set_sprite_palette(6, 2, g_zp_pal67[g_ram_act.vset_idx]);            /* other zones: platform / block / hazard colours */
-    if (g_demo_mode < 2) hw_play_bgm(g_ram_act.music_id);   /* the credits music plays on in the credits' demos */
+    if (g_demo_mode < 2) hw_play_bgm(g_sbz2_out ? BGM_FZ : g_ram_act.music_id);   /* the credits music plays on in the credits' demos */
     hw_refresh_full_viewport();
 
     /* Hold the card (`Card_Wait`), slide it out to uncover the act, then bring back the font and the HUD bar */
@@ -2060,6 +2067,7 @@ static uint8_t s_dplc_pending_dst;
 static const uint8_t s_scache_base[2] = { 0, 16 };
 static uint8_t s_scache_rr = 0;
 const uint8_t *g_ss_dma_ptr;
+uint8_t g_ss_scx, g_ss_scy;
 
 static void gdma_transfer(uint16_t src, uint8_t dst_hi, uint8_t blocks_m1) {
     HDMA1_REG = (uint8_t)(src >> 8);
@@ -2150,7 +2158,7 @@ static void flush_vblank_hdma(void) {
            spans / HUD rows are STAT-gated and need no VBlank time. */
         uint8_t ly = LY_REG;
         uint8_t need = s_dplc_pending_cnt;
-        if (g_ss_dma_ptr) need = (uint8_t)(need + 64U);
+        if (g_ss_dma_ptr) need = (uint8_t)(need + 68U);
         if (s_ring_upload_ok && g_game_mode == GM_LEVEL && !g_paused &&
             (uint8_t)((g_frame_counter >> 3) & 3U) != g_ring_last_frame) need = (uint8_t)(need + 16U);
         if (need && (ly < 144U || (uint8_t)((uint8_t)(153U - ly) * 14U) < need)) vsync();
@@ -2170,10 +2178,12 @@ static void flush_vblank_hdma(void) {
         uint16_t s = (uint16_t)g_ss_dma_ptr;
         g_ss_dma_ptr = 0;
         VBK_REG = 0;
-        gdma_transfer(s, 0x98, 31U);
+        gdma_transfer(s, 0x98, 33U);
         VBK_REG = 1;
-        gdma_transfer(s + 512U, 0x98, 31U);
+        gdma_transfer(s + 576U, 0x98, 33U);
         VBK_REG = 0;
+        SCX_REG = g_ss_scx;
+        SCY_REG = g_ss_scy;
     }
     /* Animated ring tiles (general-purpose DMA, VBK 1). */
     if (s_ring_upload_ok && g_game_mode == GM_LEVEL && !g_paused) {
@@ -2788,6 +2798,25 @@ static uint8_t scan_next(void) __naked {
     xor  a, a
     ret
     __endasm;
+}
+
+void hw_force_scan(void) { s_scan_force = 1; }
+
+/* Replaces a chunk of the level (LZ3's walls) and redraws the view. */
+void hw_set_chunk(uint8_t cx, uint8_t cy, uint8_t id) {
+    s_fg_ram[(uint16_t)cy * g_ram_act.fg_w + cx] = id;
+    s_cached_chunk = 0xFF;
+    hw_refresh_full_viewport();
+}
+
+/* The zone's own art for sprite tiles 68-99 (Eggman's ship). */
+void hw_load_boss_sprites(void) {
+    uint8_t prev = CURRENT_BANK;
+    SWITCH_ROM(g_ram_vset.tiles_bank);
+    VBK_REG = 1;
+    set_sprite_data(68, 32, g_ram_vset.spr_tiles + 68 * 16);
+    VBK_REG = 0;
+    SWITCH_ROM(prev);
 }
 
 void hw_scan_spawn_objects(void) {

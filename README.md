@@ -8,6 +8,26 @@ Every single one of the **`946 / 946` non-`.git` files** in `s1disasm` is hashed
 
 ## Summary of Latest Engineering Improvements
 
+### 000000000000000000000000. Labyrinth and Scrap Brain Gimmicks, Zoomed Special Stage, Credits in Time with the Music (2026-12-31)
+
+- **Labyrinth 1-3 and Scrap Brain 3** (`src/lz_zone.c`, `src/lz_conveyor.c`, `src/lz_boss.c`, from `LZWaterFeatures`): water
+  that rises and falls with the camera, currents, water slides, breakable poles (`$0B`), flapping doors (`$0C`),
+  gargoyles (`$62`), conveyor platforms and wheels (`$63`), breathable bubbles (`$64`), waterfalls (`$65`), the walls that
+  switches change, the vertical wrap of LZ3, and the boss as a chase up the flooding shaft (`$77`). Lampposts keep the water.
+  - Deviation: in the currents Sonic is steered off the tunnel's sides when neither UP nor DOWN is held.
+- **Scrap Brain 1-2** (`src/sbz_zone.c`): rotating junctions (`$66`), running discs (`$67`), teleporters (`$72`), SBZ2's wrap.
+- **SBZ2's ending**: after the tally the act goes on; Eggman jumps on the switch, the floor collapses (`$82` / `$83`)
+  and Sonic falls into SBZ3. Other pits are deadly again (every pit used to lead to SBZ3).
+- **SBZ3 can be finished**: its exit tested for an x beyond the end of the level.
+- **Special stage zoomed**: blocks are 16x16 px (were 8x8), redrawn whole every pass and scrolled to the pixel.
+  About 54 FPS (was 57).
+- **Debug mode rebuilt** from `DebugMode.asm`: each zone's own item list, the item shown under the cursor, accelerating
+  movement, level objects keep appearing. Placed objects no longer share a slot with an object of the act.
+- **Credits**: no sound effects, and each level is on screen during its own theme. Deviation: the original's scenes run in
+  a different order from its medley, so here they are GHZ, GHZ, LZ3, MZ2, SLZ3, SBZ1, SBZ2, SYZ3.
+- **Ending**: runs on the video clock, so frame drops no longer delay the skid and the leap (they come about 2.7 s earlier).
+- Build: an overfull ROM bank is now an error, and the new headers are dependencies.
+
 ### 00000000000000000000000. Original SEGA Screen, Ending and Staff Roll; Solid Monitors, Visible Rings (2026-12-29)
 
 - **SEGA screen as in `GM_Sega`**: plain white, a light band sweeps through the blank letters (`PalCycle_Sega`, all 51
@@ -727,7 +747,7 @@ Each code toggles: a ring chime means *on*, a click means *off*. Cheats last unt
 | `UP, A, A, DOWN, LEFT, RIGHT` | **Invincibility**: hits never hurt Sonic and touching a badnik destroys it (pits, drowning and crushing still kill; no invincibility stars/music) |
 | `A, B, A, B, B, A` | **Infinite Lives**: losing a life never decrements the counter |
 | `B, UP, A, DOWN, DOWN` | **No Enemies**: badniks never spawn (bosses, hazards and projectiles from bosses remain) |
-| `UP, B, DOWN, B, LEFT, B, RIGHT, B` | Debug Mode (`SELECT` toggles in-level placement) |
+| `UP, B, DOWN, B, LEFT, B, RIGHT, B` | Debug Mode (in a level: `SELECT` on / off, D-pad moves, `B` next item, `A` places it) |
 | `DOWN, DOWN, DOWN, LEFT, RIGHT` | Staff roll with the staff's real names |
 
 ---

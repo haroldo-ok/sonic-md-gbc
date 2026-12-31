@@ -3,8 +3,16 @@
 #include "engine.h"
 #include "credits_data.h"
 
-/* Credits order (`EndDemo_Levels`): GHZ1, MZ2, SYZ3, LZ3, SLZ3, SBZ1, SBZ2, GHZ1 */
+/* `EndDemo_Levels`: GHZ1, MZ2, SYZ3, LZ3, SLZ3, SBZ1, SBZ2, GHZ1. The original runs them in this order whatever its
+   medley plays (Green Hill, Labyrinth, Marble, Star Light, Scrap Brain, Spring Yard, ending). Here every level comes
+   up with its own theme: k_scene is the order, and k_on / k_off are frames of the song (from the driver model in
+   tools/music_smps.py): when a scene has to be on screen, and when it makes room for the next page. */
 static const uint8_t s_cred_act[8] = { 0, 4, 8, 11, 14, 15, 16, 0 };
+static const uint8_t k_scene[8] = { 0, 7, 3, 1, 4, 5, 6, 2 };
+static const uint16_t k_on[9] = { 170, 930, 2057, 2600, 3418, 4318, 4790, 5290, 6300 };
+static const uint16_t k_off[8] = { 760, 1887, 2430, 3248, 4148, 4620, 5120, 5960 };
+static uint16_t s_song_t0;                       /* `sys_time` when the song began */
+static uint8_t s_page_out;                       /* frames of the page's fade-out so far; during a scene: its number */
 
 static void pal_all(uint8_t step) {
     uint16_t p[4];
@@ -45,15 +53,24 @@ void cred_page(uint8_t n) BANKED {
     if (y0) pal_all(8);
 }
 
-/* One pass of a staff page: fade in, 2 s, fade out. Returns 1 when it is over. */
-uint8_t cred_step(uint16_t t) BANKED {
+/* One pass of staff page `n`: fade in, wait for the music, fade out. Returns 1 when it is over. */
+uint8_t cred_step(uint16_t t, uint8_t n) BANKED {
+    if (t == 0) {
+        s_page_out = 0;
+        if (n == 0) s_song_t0 = sys_time;
+    }
     if (t < 16U) { if (t & 1U) pal_all((uint8_t)((t + 1U) >> 1)); }
-    else if (t >= 136U && (t & 1U)) pal_all((uint8_t)((152U - t) >> 1));
-    return t >= 152U;
+    else if (s_page_out || (t >= 60U && (uint16_t)(sys_time - s_song_t0) + 22U >= k_on[n])) {
+        if (++s_page_out > 16) return 1;
+        if (!(s_page_out & 1)) pal_all((uint8_t)(16 - s_page_out) >> 1);
+    }
+    return 0;
 }
 
 /* After page `n`: set up its demo level. */
 void cred_demo(uint8_t n) BANKED {
+    s_page_out = n;
+    n = k_scene[n];
     g_demo_mode = n + 2;
     g_demo_timer = n == 3 ? 510 : 540;
     g_lives = 3;
@@ -71,6 +88,7 @@ uint8_t demo_input(uint8_t *pressed) BANKED {
         0, J_UP, J_DOWN, J_UP | J_DOWN, J_LEFT, J_LEFT | J_UP, J_LEFT | J_DOWN, J_LEFT,
         J_RIGHT, J_RIGHT | J_UP, J_RIGHT | J_DOWN, J_RIGHT, 0, 0, 0, 0 };
     uint8_t j, held = g_demo_btn & 0x80;
+    if (g_demo_mode >= 2 && (uint16_t)(sys_time - s_song_t0) >= k_off[s_page_out]) g_demo_timer = 1;
     if (g_demo_btn_timer == 0) {
         uint8_t d = g_demo_mode >= 2 ? g_demo_mode - 2 : g_cur_act >= 6 ? 10 : g_cur_act >= 3 ? 9 : 8;
         const uint8_t *q = demo_data + demo_offs[d] + g_demo_pos;

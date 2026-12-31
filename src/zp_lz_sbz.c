@@ -95,7 +95,7 @@ static void lz_door(ActiveObj *o) {
         o->hp = (uint8_t)(o->subtype & 0x0FU);
         o->vx = horiz ? 128 : 64;
     }
-    if (o->state == 1 && (g_button_state & (uint8_t)(1U << (o->hp & 7U)))) o->state = 2;
+    if (o->state == 1 && ((o->hp & 8U ? g_button_hi : g_button_state) & (uint8_t)(1U << (o->hp & 7U)))) o->state = 2;
     if (o->state == 2) {
         o->vx -= 2;
         if (o->vx <= 0) { o->vx = 0; o->state = 3; }
@@ -137,6 +137,7 @@ static void lz_harpoon(ActiveObj *o) {
 /* ------------------------------------------------------------------------------------------------ */
 uint8_t zp_lz_sbz_object(ActiveObj *o) BANKED {
     uint8_t v = g_ram_act.vset_idx;
+    if (zone_extra_object(o)) return 1;                         /* src/lz_zone.c */
     if (v == 5 || v == 6) return zp_sbz_object(o);
     if (v == 7 && o->id == 0x6B) return zp_sbz_object(o);        /* SBZ3's ancient lift */
     switch (o->id) {                                              /* vsets 1 (LZ) and 7 (SBZ3) share the Labyrinth props */

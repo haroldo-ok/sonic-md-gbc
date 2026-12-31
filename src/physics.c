@@ -27,10 +27,12 @@ static void compute_camera_target(int16_t *out_cx, int16_t *out_cy) {
 
     if (tx < g_dyn_left_bound) tx = g_dyn_left_bound;
     if (tx > max_x) tx = max_x;
-    if (ty < g_dyn_top_bound) ty = g_dyn_top_bound;
-    if (ty > max_y) ty = max_y;
     if (tx < 0) tx = 0;
-    if (ty < 0) ty = 0;
+    if (!g_wrap || max_y < 0x800) {
+        if (ty < g_dyn_top_bound) ty = g_dyn_top_bound;
+        if (ty > max_y) ty = max_y;
+        if (ty < 0) ty = 0;
+    }
 
     *out_cx = tx;
     *out_cy = ty;
@@ -167,8 +169,10 @@ void physics_init_sonic(int16_t sx, int16_t sy) BANKED {
 
 void sonic_hurt_or_kill(uint8_t instant_kill) BANKED {
     if (g_sonic.dead || g_debug_active || g_signpost_passed) return;
+    if ((g_objctl & 0x80) && !instant_kill) return;
     if (!instant_kill && (g_sonic.invuln > 0 || g_sonic.invinc > 0 || (g_cheats & CHEAT_INVINCIBLE))) return;
 
+    g_objctl = 0;
     if (!instant_kill && g_sonic.shield) {
         sonic_exit_roll();
         g_sonic.shield = 0;
@@ -218,63 +222,10 @@ void sonic_hurt_or_kill(uint8_t instant_kill) BANKED {
     hw_play_sfx(SFX_DEATH);
 }
 
-/* Authentic `DebugMode.asm` 16-Object Placement Table */
+/* Debug mode: the item is moved and placed in src/debug_mode.c, the camera follows it here. */
 static void update_debug_placement_mode(uint8_t pad, uint8_t pressed, int16_t old_cx, int16_t old_cy) {
-    static const uint8_t dbg_ids[16]  = {
-        0x25, 0x26, 0x26, 0x26, 0x26, 0x41, 0x40, 0x4B,
-        0x55, 0x4F, 0x19, 0x45, 0x79, 0x36, 0x22, 0x78
-    };
-    static const uint8_t dbg_subs[16] = {
-        0x00, 0x06, 0x04, 0x05, 0x03, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00
-    };
-
-    if (pressed & J_SELECT) {
-        g_debug_active = 0;
-        g_sonic.x_sub = (int32_t)g_sonic.x << 8;
-        g_sonic.y_sub = (int32_t)g_sonic.y << 8;
-        g_sonic.xsp = 0;
-        g_sonic.ysp = 0;
-        g_sonic.on_ground = 0;
-        return;
-    }
-
-    if (pad & J_LEFT)  g_sonic.x -= 6;
-    if (pad & J_RIGHT) g_sonic.x += 6;
-    if (pad & J_UP)    g_sonic.y -= 6;
-    if (pad & J_DOWN)  g_sonic.y += 6;
-    if (g_sonic.x < 16) g_sonic.x = 16;
-    if (g_sonic.y < 16) g_sonic.y = 16;
-    g_sonic.x_sub = (int32_t)g_sonic.x << 8;
-    g_sonic.y_sub = (int32_t)g_sonic.y << 8;
-
-    if (pressed & J_B) {
-        g_debug_item = (g_debug_item + 1) & 15;
-        hw_play_sfx(SFX_SWITCH);
-    }
-    if (pressed & J_A) {
-        uint8_t s;
-        for (s = 0; s < MAX_ACTIVE_OBJS; s++) {
-            if (!g_objs[s].active) {
-                g_objs[s].active = 1;
-                g_objs[s].id = dbg_ids[g_debug_item];
-                g_objs[s].subtype = dbg_subs[g_debug_item];
-                g_objs[s].spawn_slot = 0xFE;
-                g_objs[s].x = g_sonic.x;
-                g_objs[s].y = g_sonic.y;
-                g_objs[s].base_x = g_sonic.x;
-                g_objs[s].base_y = g_sonic.y;
-                g_objs[s].vx = -0x100;
-                g_objs[s].vy = 0;
-                g_objs[s].state = 0;
-                g_objs[s].timer = 0;
-                g_objs[s].hp = 1;
-                hw_play_sfx(SFX_RING);
-                break;
-            }
-        }
-    }
-
+    debug_step(pad, pressed);
+    if (g_wrap) old_cy = zone_wrap(old_cy);
     {
         int16_t target_cx, target_cy;
         compute_camera_target(&target_cx, &target_cy);
@@ -287,6 +238,7 @@ static void update_debug_placement_mode(uint8_t pad, uint8_t pressed, int16_t ol
         else g_cam_y = target_cy;
     }
     hw_stream_viewport_delta(old_cx, old_cy);
+    if ((g_frame_counter & 3) == 0) hw_scan_spawn_objects();      /* the level's objects appear in debug mode too */
 }
 
 /* Exact quadrant classifier from `Sonic AnglePos.asm` lines 25-44 (`0x00, 0x40, 0x80, 0xC0`) */
@@ -371,7 +323,7 @@ static void sonic_ground_sensors(uint8_t pad) {
         dl = hw_find_wall(g_sonic.y + w_rad, g_sonic.x + h_rad, 13, 0, 16, &ang_l);
         d = select_sonic_angle(dr, ang_r, dl, ang_l);
         if (d < -14) return;
-        if (d > 14) {
+        if (d > 14 && !g_stick) {
             g_sonic.on_ground = 0;
             return;
         }
@@ -386,7 +338,7 @@ static void sonic_ground_sensors(uint8_t pad) {
         dl = hw_find_floor((g_sonic.y - h_rad) ^ 0x0F, g_sonic.x - w_rad, 13, 0x1000, -16, &ang_l);
         d = select_sonic_angle(dr, ang_r, dl, ang_l);
         if (d < -14) return;
-        if (d > 14) {
+        if (d > 14 && !g_stick) {
             g_sonic.on_ground = 0;
             return;
         }
@@ -401,7 +353,7 @@ static void sonic_ground_sensors(uint8_t pad) {
         dl = hw_find_wall(g_sonic.y + w_rad, (g_sonic.x - h_rad) ^ 0x0F, 13, 0x0800, -16, &ang_l);
         d = select_sonic_angle(dr, ang_r, dl, ang_l);
         if (d < -14) return;
-        if (d > 14) {
+        if (d > 14 && !g_stick) {
             g_sonic.on_ground = 0;
             return;
         }
@@ -415,7 +367,7 @@ static void sonic_ground_sensors(uint8_t pad) {
     dl = hw_find_floor(g_sonic.y + h_rad, g_sonic.x - w_rad, 13, 0, 16, &ang_l);
     d = select_sonic_angle(dr, ang_r, dl, ang_l);
     if (d < -14) return;
-    if (d > 14) {
+    if (d > 14 && !g_stick) {
         g_sonic.on_ground = 0;
         return;
     }
@@ -614,17 +566,13 @@ void physics_update_level(void) BANKED {
                 g_next_mode = (g_cheats & CHEAT_LEVELSEL) ? GM_LEVEL_SELECT : GM_TITLE;
             } else if ((pressed & J_B) && g_debug_unlocked) {
                 g_paused = 0;
-                g_debug_active = !g_debug_active;
-                g_hud_dirty = 1;
+                debug_toggle();
             }
             return;
         }
         if (g_debug_unlocked && (pressed & J_SELECT)) {
-            g_debug_active = !g_debug_active;
-            if (g_debug_active) {
-                hw_play_sfx(SFX_RING);
-                return;
-            }
+            debug_toggle();
+            return;
         }
         if (g_debug_active) {
             update_debug_placement_mode(pad, pressed, old_cx, old_cy);
@@ -673,9 +621,7 @@ void physics_update_level(void) BANKED {
     if (g_sonic.shoes > 0) g_sonic.shoes--;
     if (g_sonic.lock_ctrl > 0) g_sonic.lock_ctrl--;
 
-    if (g_cur_act >= 9 && g_cur_act <= 11 && g_ram_act.water_y < 0x7000 && !(g_cur_act == 11 && g_sonic.x > 0x1CA0)) {
-        g_water_y = g_ram_act.water_y + (hw_sin((uint8_t)(g_frame_counter >> 1)) >> 5);
-    }
+    if (g_ram_act.water_y < 0x7000 || g_cur_act == 16) pad = zone_extra_step(pad);   /* water, currents, slides, SBZ2's end */
     if (g_water_y < 0x7000 && g_sonic.y > g_water_y) {
         if (!g_sonic.underwater) {
             g_sonic.underwater = 1;
@@ -704,6 +650,11 @@ void physics_update_level(void) BANKED {
         if (g_cur_bgm == BGM_DROWNING) hw_play_bgm(g_ram_act.music_id);
     }
     hw_set_underwater_palette(g_sonic.underwater);
+
+    if (g_objctl & 0x80) {                     /* `f_playerctrl`: a pole, junction or teleporter moves him */
+        osc_step_all();
+        goto animate;
+    }
 
     /* Ground vs Airborne Movement & Full 360° Slope Physics (`01 Sonic.asm`) */
     if (g_sonic.on_ground) {
@@ -921,7 +872,8 @@ void physics_update_level(void) BANKED {
 
     /* Bottom Pit Check using Dynamic Boundary (`g_dyn_bottom_bound + 256`) so S-Tunnels NEVER kill Sonic! */
     if (g_sonic.y > g_dyn_bottom_bound + 256) {
-        if (g_cur_act == 16) {
+        if (g_cur_act == 16 && g_sonic.x >= 0x2000) {        /* `Sonic_LevelBound`: through Eggman's trap into act 3 */
+            g_checkpoint_active = 0;
             hw_load_act(17);
             return;
         }
@@ -929,6 +881,7 @@ void physics_update_level(void) BANKED {
         return;
     }
 
+animate:
     /* Select Sonic Animation */
     if (g_sonic.rolling || g_sonic.spindash) {
         g_sonic.anim = ANI_ROLL;
@@ -946,6 +899,7 @@ void physics_update_level(void) BANKED {
     } else if (g_sonic.on_ground && g_sonic.gsp == 0 && !(pad & J_DOWN) && g_sonic.anim != ANI_BALANCE) {
         g_sonic.anim = (pad & J_UP) ? ANI_LOOKUP : ANI_WAIT;
     }
+    if (g_objctl) g_sonic.anim = g_objctl & 0x7F;
     hw_step_sonic_anim();
 
     if (!g_signpost_passed) {
@@ -960,6 +914,7 @@ void physics_update_level(void) BANKED {
         }
     }
 
+    if (g_wrap) old_cy = zone_wrap(old_cy);
     {
         int16_t target_cx, target_cy;
         compute_camera_target(&target_cx, &target_cy);

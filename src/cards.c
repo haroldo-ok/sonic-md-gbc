@@ -11,7 +11,7 @@
 
 static const uint16_t s_black[4] = { 0, 0, 0, 0 };
 /* the credits' demos and the ending have no title card */
-#define NO_CARD (g_demo_mode >= 2 || g_game_mode == GM_ENDING)
+#define NO_CARD (g_demo_mode >= 2 || g_game_mode == GM_ENDING || (g_sbz2_out && g_checkpoint_active && g_cur_act == 16))
 #define GOT_Y 5                                       /* end-of-act card rows on the full-screen window */
 
 /* Load card `id`: its tiles to 81.. (blank to 80) and palette 7. */

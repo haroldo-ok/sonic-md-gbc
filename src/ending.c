@@ -23,6 +23,7 @@ typedef struct {
     uint8_t good, scy, loaded, map;
     uint16_t c;                                 /* frames in this phase */
     uint16_t bg[32], ob[32];                    /* palettes to fade from / to */
+    uint16_t t;                                 /* video frame this pass belongs to */
 } EndState;
 #define E ((EndState *)(s_ss_ram + 512))
 
@@ -298,17 +299,29 @@ static uint8_t load_picture(void) {
 }
 
 /* One frame of the ending; returns 1 when the credits are due. */
+/* Counts this pass; are `n` or more video frames missing against the clock of the music? */
+static uint8_t late(uint8_t n) {
+    return (int16_t)(sys_time - ++E->t) >= n;
+}
+
 uint8_t ending_step(void) BANKED {
     static const uint8_t k_hold[12] = { 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2 };
     uint16_t c = E->c++;
     uint8_t i;
 
     if (E->phase < 2) {                                      /* `End_MoveSonic` */
-        g_oam_next = 0;
         g_joy = E->phase ? J_RIGHT : J_LEFT;
-        g_joy_pressed = 0;
-        g_level_frames = 0;                                  /* the clock stands still */
-        physics_update_level();
+        if (E->phase == 0 && c == 0) E->t = sys_time;
+        i = 1;
+        if (late(1)) { i = 2; E->t++; }                      /* the screen may drop to 30 Hz, his run may not: the skid
+                                                                and the leap belong to bars of the music */
+        do {
+            g_oam_next = 0;
+            g_joy_pressed = 0;
+            g_level_frames = 0;                              /* the clock stands still */
+            physics_update_level();
+            if (E->phase == 0 ? g_sonic.x < 0x90 : (g_sonic.x >= 0xA0 && g_sonic.on_ground)) break;
+        } while (--i);
         SCX_REG = (uint8_t)(g_cam_x >> 1);
         SCY_REG = (uint8_t)(g_cam_y >> 1);
         hw_draw_sonic_sprite();                              /* the act holds nothing but animals */
@@ -328,6 +341,10 @@ uint8_t ending_step(void) BANKED {
         return 0;
     }
 
+    if (late(2) && (E->phase == 4 ? c > 16U : (E->phase == 3 && c >= 470U && (c < 528U || c > 530U)))) {
+        E->t += 2;
+        E->c += 2;                                           /* nothing in these stretches needs every single frame */
+    }
     SCY_REG = E->scy;
     SCX_REG = (uint8_t)(g_cam_x >> 1);
     g_oam_next = 0;
